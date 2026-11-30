@@ -10,6 +10,7 @@ import net.kroia.testkit.TestResult;
 import net.kroia.testkit.TestSuite;
 import net.kroia.testkit.gui.Gui;
 import net.kroia.testkit.gui.GuiNode;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
 /** Client GUI tests of single ModUtilities widgets, driven through TestKit. */
@@ -42,9 +43,9 @@ public class GuiWidgetTests extends TestSuite {
         DropDownScreen screen = new DropDownScreen();
         Gui.open(screen);
         GuiNode label = Gui.find(n -> "Label".equals(n.type()) && "Pick one".equals(n.text()), "drop-down label 'Pick one'");
-        Gui.click(label);
+        clickOn(screen, label);
         if (!Gui.onClient(screen.menu::isExpanded)) return fail("click on the label must expand the menu");
-        Gui.click(label);
+        clickOn(screen, label);
         return assertFalse("second click on the label must collapse the menu", Gui.onClient(screen.menu::isExpanded));
     }
 
@@ -53,10 +54,19 @@ public class GuiWidgetTests extends TestSuite {
         CheckBoxScreen screen = new CheckBoxScreen();
         Gui.open(screen);
         GuiNode label = Gui.find(n -> "Label".equals(n.type()) && "Tick me".equals(n.text()), "check box label 'Tick me'");
-        Gui.click(label);
+        clickOn(screen, label);
         if (!Gui.onClient(screen.box::isChecked)) return fail("click on the text must check the box");
-        Gui.click(label);
+        clickOn(screen, label);
         return assertFalse("second click on the text must uncheck the box", Gui.onClient(screen.box::isChecked));
+    }
+
+    /**
+     * MU-183: clicks the node on {@code screen}, re-opening it first if something closed it since {@link Gui#open}.
+     * Real keyboard input (Escape, E) reaches the client and closes the screen: a restored window takes the focus.
+     */
+    private static void clickOn(Screen screen, GuiNode node) {
+        if (Gui.screen() != screen) Gui.open(screen);
+        Gui.click(node);
     }
 
     /** MU-177: with ellipsis on, overflowing text is cut to fit and ends with "..."; off, the full text is drawn. */
