@@ -105,7 +105,8 @@ public final class OffscreenGuiRenderer implements AutoCloseable { // mc>=1.21.6
             RenderSystem.restoreProjectionMatrix(); // mc>=1.21.6
             if (prevFog != null) RenderSystem.setShaderFog(prevFog); // mc>=1.21.6
             // GUI item rendering switched the shared lighting to ITEMS_FLAT/ITEMS_3D; the world (hand, entities) renders after us.
-            mc.gameRenderer.getLighting().setupFor(com.mojang.blaze3d.platform.Lighting.Entry.LEVEL); // mc>=1.21.6
+            //mc.gameRenderer.getLighting().setupFor(com.mojang.blaze3d.platform.Lighting.Entry.LEVEL); // mc>=1.21.6 mc<=26.1
+            mc.gameRenderer.lighting().setupFor(com.mojang.blaze3d.platform.Lighting.Entry.LEVEL); // mc>=26.2
         } // mc>=1.21.6
     } // mc>=1.21.6
 
