@@ -989,7 +989,17 @@ public class TextBox extends GuiElement {
     }
     private boolean canConsume(char codePoint)
     {
-        String newText = text.substring(0, currentCursorPos) + codePoint + text.substring(currentCursorPos);
+        // MU-188: typing over a selection replaces it, so check the text as it will be after the replacement
+        String base = text;
+        int pos = currentCursorPos;
+        if(hasValidSelection())
+        {
+            int s = Math.min(selectionCursonIdxStart, selectionCursonIdxEnd);
+            int e = Math.max(selectionCursonIdxStart, selectionCursonIdxEnd);
+            base = text.substring(0, s) + text.substring(e);
+            pos = s;
+        }
+        String newText = base.substring(0, pos) + codePoint + base.substring(pos);
         return strIsAllowed(newText);
 
        /* if(text.length() >= maxChars)
