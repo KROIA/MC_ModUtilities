@@ -110,6 +110,13 @@ public class GuiLogicTests extends TestSuite {
 
         // Task #108: FeatureToggleSection restart marker with own (static) wording
         addTest("FeatureToggleSection_restartMarkerText", this::testFeatureToggleRestartMarkerText);
+
+        // MU-186 PieChart angle / hit-test math, MU-187 SortableListHeader sort state and ordering
+        addTest("PieChart_boundaries_and_hit", this::testPieChartBoundariesAndHit);
+        addTest("PieChart_empty_single_ignored", this::testPieChartEmptySingleIgnored);
+        addTest("SortableListHeader_click_sort_reverse", this::testSortHeaderClickReverse);
+        addTest("SortableListHeader_pinned_row_and_stable", this::testSortHeaderPinnedStable);
+        addTest("SortableListHeader_column_widths", this::testSortHeaderColumnWidths);
     }
 
     private TestResult testDropDownOptionsHitTest() {
@@ -843,5 +850,110 @@ public class GuiLogicTests extends TestSuite {
         }
 
         return pass("Issue #14: isVisible correctly uses intersection check for overlap rendering");
+    }
+
+    private TestResult testPieChartBoundariesAndHit() {
+        double[] v = {1, 1, 2};
+        double[] b = net.kroia.modutilities.gui.elements.PieChart.sliceBoundaries(v);
+        if (Math.abs(b[1] - 0.25) > 1e-9 || Math.abs(b[2] - 0.5) > 1e-9 || b[3] != 1)
+            return fail("boundaries wrong: " + java.util.Arrays.toString(b));
+        // 12 o'clock start, clockwise: right of centre = slice 0 (0..90deg), below = slice 1, left = slice 2
+        int right = net.kroia.modutilities.gui.elements.PieChart.sliceAt(v, 5, -1, 10);
+        int below = net.kroia.modutilities.gui.elements.PieChart.sliceAt(v, 1, 5, 10);
+        int left = net.kroia.modutilities.gui.elements.PieChart.sliceAt(v, -5, 0, 10);
+        int outside = net.kroia.modutilities.gui.elements.PieChart.sliceAt(v, 11, 0, 10);
+        if (right != 0 || below != 1 || left != 2 || outside != -1)
+            return fail("hit test wrong: right=" + right + " below=" + below + " left=" + left + " outside=" + outside);
+        return pass("PieChart slice boundaries and hit test");
+    }
+
+    private TestResult testPieChartEmptySingleIgnored() {
+        if (net.kroia.modutilities.gui.elements.PieChart.sliceAt(new double[0], 0, 0, 10) != -1)
+            return fail("empty chart must not hit");
+        if (net.kroia.modutilities.gui.elements.PieChart.sliceAt(new double[]{0, -3}, 0, 0, 10) != -1)
+            return fail("all-ignored values must not hit");
+        for (double[] dir : new double[][]{{1, 0}, {0, 1}, {-1, 0}, {0, -1}})
+            if (net.kroia.modutilities.gui.elements.PieChart.sliceAt(new double[]{7}, dir[0] * 5, dir[1] * 5, 10) != 0)
+                return fail("single slice must cover the whole disc");
+        double[] v = {0, 3, 0, 1};
+        double[] b = net.kroia.modutilities.gui.elements.PieChart.sliceBoundaries(v);
+        if (b[1] != 0 || Math.abs(b[2] - 0.75) > 1e-9 || b[3] != b[2])
+            return fail("ignored slices must have zero width: " + java.util.Arrays.toString(b));
+        if (net.kroia.modutilities.gui.elements.PieChart.sliceAt(v, 0, -5, 10) != 1
+                || net.kroia.modutilities.gui.elements.PieChart.sliceAt(v, -1, -5, 10) != 3)
+            return fail("hit must skip ignored slices");
+        return pass("PieChart empty, single and ignored slices");
+    }
+
+    private static net.kroia.modutilities.gui.elements.SortableListHeader<int[]> sortHeader() {
+        var h = new net.kroia.modutilities.gui.elements.SortableListHeader<int[]>();
+        h.setColumns(List.of(
+                net.kroia.modutilities.gui.elements.SortableListHeader.Column.<int[]>fixed("A", 40, GuiElement.Alignment.LEFT, (x, y) -> Integer.compare(x[0], y[0])),
+                net.kroia.modutilities.gui.elements.SortableListHeader.Column.<int[]>flexible("B", 1, GuiElement.Alignment.RIGHT, (x, y) -> Integer.compare(x[1], y[1])),
+                net.kroia.modutilities.gui.elements.SortableListHeader.Column.<int[]>flexible("C", 1, GuiElement.Alignment.LEFT, null)));
+        return h;
+    }
+
+    private TestResult testSortHeaderClickReverse() {
+        var h = sortHeader();
+        AtomicInteger changes = new AtomicInteger();
+        h.setOnSortChanged(changes::incrementAndGet);
+        List<int[]> rows = List.of(new int[]{3, 0}, new int[]{1, 0}, new int[]{2, 0});
+        if (h.sort(rows).get(0)[0] != 3) return fail("unsorted must keep the given order");
+        h.clickColumn(0);
+        if (h.getSortColumn() != 0 || !h.isAscending() || h.sort(rows).get(0)[0] != 1)
+            return fail("first click must sort ascending");
+        h.clickColumn(0);
+        if (h.isAscending() || h.sort(rows).get(0)[0] != 3)
+            return fail("second click on the same column must reverse");
+        h.clickColumn(1);
+        if (h.getSortColumn() != 1 || !h.isAscending())
+            return fail("another column starts ascending");
+        h.clickColumn(2);
+        if (h.getSortColumn() != 1) return fail("column without comparator must not sort");
+        if (changes.get() != 3) return fail("callback count " + changes.get() + ", expected 3");
+        h.setSort(0, false);
+        if (changes.get() != 3 || h.sort(rows).get(0)[0] != 3)
+            return fail("setSort must apply without firing the callback");
+        return pass("SortableListHeader click sorts and reverses");
+    }
+
+    private TestResult testSortHeaderPinnedStable() {
+        var h = sortHeader();
+        int[] total = {99, 99};
+        int[] r1 = {2, 1}, r2 = {1, 1}, r3 = {3, 1};
+        List<int[]> rows = List.of(r1, r2, total, r3);
+        h.setPinnedRow(total);
+        h.setSort(0, true);
+        var asc = h.sort(rows);
+        if (asc.size() != 4 || asc.get(0) != total || asc.get(1) != r2 || asc.get(3) != r3)
+            return fail("ascending with pinned row wrong");
+        h.setSort(0, false);
+        var desc = h.sort(rows);
+        if (desc.get(0) != total || desc.get(1) != r3 || desc.get(3) != r2)
+            return fail("descending must keep the pinned row first");
+        h.setSort(1, true); // all equal in column 1: stable, original order (pinned first)
+        var tie = h.sort(rows);
+        if (tie.get(1) != r1 || tie.get(2) != r2 || tie.get(3) != r3)
+            return fail("ties must keep their order");
+        h.setSort(1, false);
+        var tieRev = h.sort(rows);
+        if (tieRev.get(1) != r1 || tieRev.get(2) != r2 || tieRev.get(3) != r3)
+            return fail("ties must keep their order when reversed");
+        return pass("SortableListHeader pinned row and stable ties");
+    }
+
+    private TestResult testSortHeaderColumnWidths() {
+        var h = sortHeader();
+        int[] w = net.kroia.modutilities.gui.elements.SortableListHeader.columnWidths(h.getColumns(), 101);
+        if (w[0] != 40 || w[1] + w[2] != 61 || w[1] != 30)
+            return fail("widths wrong: " + java.util.Arrays.toString(w));
+        if (net.kroia.modutilities.gui.elements.SortableListHeader.columnAt(w, 39) != 0
+                || net.kroia.modutilities.gui.elements.SortableListHeader.columnAt(w, 40) != 1
+                || net.kroia.modutilities.gui.elements.SortableListHeader.columnAt(w, 101) != -1)
+            return fail("columnAt wrong");
+        int[] tiny = net.kroia.modutilities.gui.elements.SortableListHeader.columnWidths(h.getColumns(), 10);
+        if (tiny[1] != 0 || tiny[2] != 0) return fail("flexible columns must not go negative");
+        return pass("SortableListHeader column widths");
     }
 }
