@@ -66,6 +66,11 @@ public class LuckPermsBridgeTests extends TestSuite {
     }
 
     @Override
+    public List<String> requiredMods() {
+        return List.of("luckperms");
+    }
+
+    @Override
     public void registerTests() {
         addTest("lp_setNode_true_effective_true", lp(this::testSetNodeTrue));
         addTest("lp_node_check_decided_by_luckperms", lp(this::testNodeCheckDecidedByLuckPerms));
@@ -95,8 +100,6 @@ public class LuckPermsBridgeTests extends TestSuite {
 
     private Supplier<TestResult> lp(Supplier<TestResult> test) {
         return () -> {
-            if (!LuckPermsBridge.isAvailable())
-                return skip("LuckPerms not installed");
             if (getServer() == null)
                 return skip("no server");
             return test.get();
