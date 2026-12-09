@@ -42,10 +42,13 @@ public class PlaceholderApiTests extends TestSuite {
     }
 
     @Override
+    public List<String> requiredMods() {
+        return List.of("placeholder-api");
+    }
+
+    @Override
     public void registerTests() {
         addTest("papi_server_placeholder_resolves", () -> {
-            if (!LOADED)
-                return skip("placeholder-api not loaded");
             MinecraftServer s = getServer();
             if (s == null)
                 return skip("no server");
@@ -53,8 +56,6 @@ public class PlaceholderApiTests extends TestSuite {
                     "[server_ok]", Api.parse("[%" + NS + ":" + SERVER_NAME + "%]", s, null));
         });
         addTest("papi_player_placeholder_resolves", () -> {
-            if (!LOADED)
-                return skip("placeholder-api not loaded");
             MinecraftServer s = getServer();
             List<ServerPlayer> players = s == null ? List.of() : s.getPlayerList().getPlayers();
             if (players.isEmpty())
