@@ -122,9 +122,12 @@ public class MultiLineTextBox extends GuiElement {
     /**
      * Replaces the text content. Cursor is clamped to document end and any
      * active selection is cleared. Does not fire the text-changed callback.
+     * Unchanged text keeps cursor and selection, so a live refresh doesn't drop the user's selection.
      * @param text the new text content
      */
     public void setText(String text) {
+        if ((text == null ? "" : text).equals(getText()))
+            return;
         lines.clear();
         if (text == null || text.isEmpty()) {
             lines.add("");
