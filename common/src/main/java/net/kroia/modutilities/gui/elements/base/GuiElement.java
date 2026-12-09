@@ -128,6 +128,7 @@ public abstract class GuiElement {
 
     private boolean isEnabled = true;
     private boolean isInteractive = true;
+    private boolean isOverlay = false;
     private boolean checkOverlapForRendering = true; // If true, the element will only be rendered if it is visible (overlaps with the parent)
     private int gizmoColor = 0x55FF0000;
     private int backgroundColor = DEFAULT_BACKGROUND_COLOR;
@@ -319,6 +320,23 @@ public abstract class GuiElement {
     public boolean isInteractive()
     {
         return isInteractive;
+    }
+
+    /**
+     * Marks this element as drawn on top of its siblings on purpose (a drawing layer, a popup).
+     * GUI layout checks don't report it as overlapping.
+     */
+    public void setOverlay(boolean overlay)
+    {
+        isOverlay = overlay;
+    }
+
+    /**
+     * @return {@code true} if this element is drawn over its siblings on purpose
+     */
+    public boolean isOverlay()
+    {
+        return isOverlay;
     }
 
     public String getId() { return id; }
