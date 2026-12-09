@@ -314,11 +314,13 @@ public class TextBox extends GuiElement {
      * The cursor is clamped to remain within the new text bounds.
      * @param text the new text content
      * @apiNote This bypasses regex validation and does not fire the text-changed callback.
-     * Any active selection is cleared.
+     * Any active selection is cleared, unless the text is unchanged: then cursor and selection stay, so a
+     * screen that refreshes a field with the same value doesn't drop what the user just selected.
      */
     public void setText(String text) {
-        if(!this.text.equals(text))
-            markDirty();
+        if(this.text.equals(text))
+            return;
+        markDirty();
         this.text = text;
         currentCursorPos = Math.min(text.length(), currentCursorPos);
         selectionCursonIdxStart = -1;
