@@ -36,6 +36,12 @@ public class LuckPermsRemovedTests extends TestSuite {
         return ModUtilitiesTestCategories.LUCKPERMS;
     }
 
+    /** Belongs to the LuckPerms integration but runs without the mod (no requiredMods). */
+    @Override
+    public List<String> integrations() {
+        return List.of("luckperms");
+    }
+
     @Override
     public void registerTests() {
         addTest("lprm_bridge_not_available", phase2(() -> assertFalse("LuckPermsBridge.isAvailable()", LuckPermsBridge.isAvailable())));
