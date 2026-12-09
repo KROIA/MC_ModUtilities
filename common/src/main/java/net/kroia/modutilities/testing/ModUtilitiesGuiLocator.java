@@ -56,7 +56,7 @@ public final class ModUtilitiesGuiLocator implements GuiLocator {
             int w = Math.round((p.x + el.getWidth()) * scale) - x, h = Math.round((p.y + el.getHeight()) * scale) - y;
             String text = text(el);
             int textWidth = el instanceof Label l && !text.isEmpty() ? Math.round(el.getTextWidth(l.getDisplayedText()) * scale) : 0;
-            nodes.add(new GuiNode(type(el), text, el.getId(), x, y, w, h, textWidth, visible,
+            nodes.add(new GuiNode(type(el), text, el.getId(), x, y, w, h, textWidth, visible, el.isOverlay(),
                     nodes(el, el.getRenderedChilds(), scale, visible), el));
         }
         return nodes;
