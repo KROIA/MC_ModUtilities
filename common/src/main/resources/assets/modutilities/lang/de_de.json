@@ -7,5 +7,20 @@
   "gui.modutilities.feature_section.restart_required.tooltip": "Dieser Wert weicht vom seit dem Serverstart aktiven Wert ab.\nEr ist gespeichert, wird aber erst\nnach einem Serverneustart wirksam.",
   "gui.modutilities.feature_section.master_only": "Läuft nur auf dem Master-Server",
   "gui.modutilities.feature_section.expand": "Klicken, um Einstellungen anzuzeigen",
-  "gui.modutilities.feature_section.collapse": "Klicken, um Einstellungen auszublenden"
+  "gui.modutilities.feature_section.collapse": "Klicken, um Einstellungen auszublenden",
+  "gui.modutilities.ok": "Icon übernehmen.",
+  "gui.modutilities.layered.title": "Icon-Editor",
+  "gui.modutilities.layered.tab_layers": "Icon",
+  "gui.modutilities.layered.empty": "(leer)",
+  "gui.modutilities.layered.preview.tooltip": "Vorschau des Items mit allen Ebenen.",
+  "gui.modutilities.layered.layer_row.tooltip": "Klicken, um diese Ebene zu bearbeiten. Ebenen werden von unten nach oben gezeichnet.",
+  "gui.modutilities.layered.add.tooltip": "Ebene oben hinzufügen (max. 4).",
+  "gui.modutilities.layered.remove.tooltip": "Ausgewählte Ebene entfernen.",
+  "gui.modutilities.layered.up.tooltip": "Ausgewählte Ebene eine Zeile nach oben schieben (weiter hinten).",
+  "gui.modutilities.layered.down.tooltip": "Ausgewählte Ebene eine Zeile nach unten schieben (weiter vorne).",
+  "gui.modutilities.layered.swatch.tooltip": "Farbe anklicken, um die ausgewählte Ebene einzufärben.",
+  "gui.modutilities.layered.hex.tooltip": "Farbe der ausgewählten Ebene als Hex-Code, z. B. #FF8800.",
+  "gui.modutilities.layered.tint_preview.tooltip": "Aktuelle Farbe der ausgewählten Ebene.",
+  "gui.modutilities.layered.ok.tooltip": "Icon übernehmen.",
+  "gui.modutilities.layered.cancel.tooltip": "Alle Änderungen verwerfen."
 }

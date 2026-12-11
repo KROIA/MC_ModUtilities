@@ -3,5 +3,20 @@
   "gui.modutilities.feature_section.restart_required.tooltip": "此值与服务器启动时生效的值不同。\n它已保存，但需要\n重启服务器后才会生效。",
   "gui.modutilities.feature_section.master_only": "仅在主服务器上运行",
   "gui.modutilities.feature_section.expand": "点击显示设置",
-  "gui.modutilities.feature_section.collapse": "点击隐藏设置"
+  "gui.modutilities.feature_section.collapse": "点击隐藏设置",
+  "gui.modutilities.ok": "应用图标。",
+  "gui.modutilities.layered.title": "图标编辑器",
+  "gui.modutilities.layered.tab_layers": "图标",
+  "gui.modutilities.layered.empty": "(空)",
+  "gui.modutilities.layered.preview.tooltip": "带所有图层的物品预览。",
+  "gui.modutilities.layered.layer_row.tooltip": "点击编辑此图层。图层从下到上绘制。",
+  "gui.modutilities.layered.add.tooltip": "在顶部添加图层(最多4个)。",
+  "gui.modutilities.layered.remove.tooltip": "移除所选图层。",
+  "gui.modutilities.layered.up.tooltip": "将所选图层在列表中上移一行(更靠后)。",
+  "gui.modutilities.layered.down.tooltip": "将所选图层在列表中下移一行(更靠前)。",
+  "gui.modutilities.layered.swatch.tooltip": "点击颜色为所选图层着色。",
+  "gui.modutilities.layered.hex.tooltip": "所选图层的十六进制颜色,例如 #FF8800。",
+  "gui.modutilities.layered.tint_preview.tooltip": "所选图层的当前颜色。",
+  "gui.modutilities.layered.ok.tooltip": "应用图标。",
+  "gui.modutilities.layered.cancel.tooltip": "放弃所有更改。"
 }
