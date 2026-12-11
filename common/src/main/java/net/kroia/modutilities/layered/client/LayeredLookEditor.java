@@ -353,7 +353,7 @@ public class LayeredLookEditor extends GuiElement {
 
     /** Scrollable grid of symbol textures (16x16 each) with hover names. */
     private static final class SymbolGrid extends GuiElement {
-        private static final int CELL = 19; // 18 px cell + 1 px gap; the 16 px texture sits 1 px inside
+        private static final int CELL = 21; // 20 px cell + 1 px gap; the 16 px texture sits 2 px inside (1 px frame margin on every side)
         private final List<Symbol> symbols;
         private final Consumer<Symbol> onPick;
         private final Supplier<String> current;
@@ -389,7 +389,7 @@ public class LayeredLookEditor extends GuiElement {
                 boolean hov = indexAt(getMouseX(), getMouseY()) == i;
                 int x = left() + c * CELL, y = TOP + r * CELL;
                 drawRect(x, y, CELL - 1, CELL - 1, sel ? 0xFF5577AA : (hov ? 0xFF666666 : 0xFF333333));
-                drawTexture(s.texture(), x + 1, y + 1, 0, 0, 16, 16, 16, 16);
+                drawTexture(s.texture(), x + 2, y + 2, 0, 0, 16, 16, 16, 16);
             }
         }
         @Override protected boolean mouseClickedOverElement(int button) {

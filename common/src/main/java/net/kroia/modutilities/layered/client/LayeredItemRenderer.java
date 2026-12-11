@@ -28,7 +28,7 @@ import java.util.function.Function;
  * {@link #render} for every item registered through {@link LayeredLookRegistry#registerBase}.
  *
  * <p>Drawn in order: the card sprite of the base item (front + back quad plus per-pixel edge extrusion, like a
- * vanilla flat item, 1/16 thick, centered), then each layer as a tinted front/back decal at the
+ * vanilla flat item, 1/16 thick, centered), then each layer as a tinted front/back decal (game items: front only) at the
  * canvas of the card (see {@link #canvas}). Generalizes BankSystem's two-layer share renderer to N layers.
  */
 public final class LayeredItemRenderer {
@@ -104,20 +104,31 @@ public final class LayeredItemRenderer {
         }
     }
 
-    /** Draws a game item centered at (cx, cy) (model space) with edge length {@code size}, on the front and mirrored on the back. */
+    /**
+     * Draws a game item once, front side only, centered at (cx, cy) (model space) with edge length {@code size}.
+     * Block items (3D GUI models) get their GUI display transform cancelled so they face forward and are squashed
+     * flat in z; flat items keep the plain GUI look.
+     */
     private static void renderItemLayer(Item item, PoseStack pose, MultiBufferSource buffers, int light, int overlay,
                                         float cx, float cy, float size, float eps) {
         ItemStack s = new ItemStack(item);
         net.minecraft.client.renderer.entity.ItemRenderer ir = Minecraft.getInstance().getItemRenderer();
-        for (int side = 0; side < 2; side++) {
-            pose.pushPose();
-            float dz = size / 32f + eps; // half the flat item thickness plus the decal lift, so it rests on the face
-            pose.translate(cx, cy, side == 0 ? Z_FRONT + dz : Z_BACK - dz);
-            if (side == 1) pose.mulPose(com.mojang.math.Axis.YP.rotationDegrees(180f));
-            pose.scale(size, size, size);
-            ir.renderStatic(s, ItemDisplayContext.GUI, light, overlay, pose, buffers, Minecraft.getInstance().level, 0);
-            pose.popPose();
+        net.minecraft.client.resources.model.BakedModel model = ir.getModel(s, Minecraft.getInstance().level, null, 0);
+        boolean block = model.isGui3d();
+        pose.pushPose();
+        float zScale = block ? size / 8f : size; // block: flat slab, front face only is visible anyway
+        float dz = zScale / 2f + eps;            // back of the item rests on the card face
+        pose.translate(cx, cy, Z_FRONT + dz);
+        pose.scale(size, size, zScale);
+        if (block) { // cancel the GUI transform (iso rotation, scale, offset) so the front face looks at the viewer
+            net.minecraft.client.renderer.block.model.ItemTransform t = model.getTransforms().gui;
+            pose.scale(1f / t.scale.x(), 1f / t.scale.y(), 1f / t.scale.z());
+            pose.mulPose(new org.joml.Quaternionf().rotationXYZ(t.rotation.x() * ((float) Math.PI / 180f),
+                    t.rotation.y() * ((float) Math.PI / 180f), t.rotation.z() * ((float) Math.PI / 180f)).conjugate());
+            pose.translate(-t.translation.x(), -t.translation.y(), -t.translation.z());
         }
+        ir.renderStatic(s, ItemDisplayContext.GUI, light, overlay, pose, buffers, Minecraft.getInstance().level, 0);
+        pose.popPose();
     }
 
     /**
