@@ -29,6 +29,7 @@ public class LayeredLookTests extends TestSuite {
         addTest("layered_look_codec_rejects_more_than_max_layers", this::rejectsTooMany);
         addTest("layered_look_constructor_caps_layers", this::constructorCaps);
         addTest("layered_look_small_slot_roundtrip_and_legacy", this::smallRoundtrip);
+        addTest("layered_item_layer_roundtrip_and_legacy", this::itemLayer);
         addTest("layered_layer_move_slot_clamps_per_axis", this::moveSlot);
     }
 
@@ -64,6 +65,19 @@ public class LayeredLookTests extends TestSuite {
         JsonElement legacy = com.google.gson.JsonParser.parseString("[{\"symbol\":\"a:b\",\"tint\":-1}]");
         LayeredLook parsed = LayeredLook.CODEC.parse(JsonOps.INSTANCE, legacy).getOrThrow();
         return assertTrue("old JSON reads as large", !parsed.layers().get(0).small());
+    }
+
+    private TestResult itemLayer() {
+        ItemLayer item = ItemLayer.ofItem("minecraft:diamond").withSmall(true).withSlot(2);
+        LayeredLook look = new LayeredLook(List.of(new ItemLayer("a:b", 0xFF112233), item));
+        JsonElement json = LayeredLook.CODEC.encodeStart(JsonOps.INSTANCE, look).getOrThrow();
+        TestResult r = assertEquals("item layer must survive", look, LayeredLook.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow());
+        if (!r.passed()) return r;
+        r = assertTrue("symbol layers must not write item", !json.getAsJsonArray().get(0).toString().contains("item"));
+        if (!r.passed()) return r;
+        JsonElement hand = com.google.gson.JsonParser.parseString("[{\"item\":\"minecraft:diamond\"}]");
+        LayeredLook parsed = LayeredLook.CODEC.parse(JsonOps.INSTANCE, hand).getOrThrow();
+        return assertEquals("hand written item layer", "minecraft:diamond", parsed.layers().get(0).item());
     }
 
     private TestResult moveSlot() {

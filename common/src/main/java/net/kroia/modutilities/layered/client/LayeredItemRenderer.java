@@ -12,6 +12,7 @@ import net.minecraft.client.renderer.texture.SpriteContents;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 
@@ -28,7 +29,7 @@ import java.util.function.Function;
  *
  * <p>Drawn in order: the card sprite of the base item (front + back quad plus per-pixel edge extrusion, like a
  * vanilla flat item, 1/16 thick, centered), then each layer as a tinted front/back decal at the
- * {@link LayeredLookRegistry.LayerSlot} of its index. Generalizes BankSystem's two-layer share renderer to N layers.
+ * canvas of the card (see {@link #canvas}). Generalizes BankSystem's two-layer share renderer to N layers.
  */
 public final class LayeredItemRenderer {
     private LayeredItemRenderer() {}
@@ -37,8 +38,8 @@ public final class LayeredItemRenderer {
     private static final float Z_FRONT = 8.5f / 16.0f;
     /** Decal lift per layer off the card face, avoids z-fighting. */
     private static final float DECAL_EPS = 0.002f;
-    /** Card grid the {@link LayeredLookRegistry.LayerSlot} coordinates refer to. */
-    private static final float GRID = 32f;
+    /** Per-sprite canvas box, see {@link #canvas}. */
+    private static final Map<TextureAtlasSprite, float[]> CANVAS = new WeakHashMap<>();
 
     /** Per-sprite card geometry; weak keys so a resource reload (new sprite instances) frees stale entries. */
     private static final Map<TextureAtlasSprite, List<Quad>> CARD_GEOMETRY = new WeakHashMap<>();
@@ -72,27 +73,85 @@ public final class LayeredItemRenderer {
         }
 
         List<ItemLayer> layers = LayeredLookRegistry.getLook(stack).layers();
+        float[] cv = canvas(card);
+        float cx0 = cv[0], cx1 = cv[2], cyTop = 1f - cv[1], cyBot = 1f - cv[3]; // model space, y up
+        float cw = cx1 - cx0, ch = cyTop - cyBot;
         for (int i = 0; i < layers.size(); i++) {
-            LayeredLookRegistry.Symbol sym = LayeredLookRegistry.getSymbol(layers.get(i).symbol());
-            if (sym == null) continue; // empty or unknown id: draw nothing
-            LayeredLookRegistry.LayerSlot s = base.slots().get(i);
             ItemLayer layer = layers.get(i);
-            float sz = s.size(), lx = s.x(), ly = s.y();
-            if (layer.small()) { // half size, moved to one of 3x3 positions inside the full slot
-                sz = s.size() / 2f;
-                lx += (layer.slot() % 3) * sz / 2f;
-                ly += (layer.slot() / 3) * sz / 2f;
+            Item gameItem = layer.itemOrNull();
+            LayeredLookRegistry.Symbol sym = gameItem == null ? LayeredLookRegistry.getSymbol(layer.symbol()) : null;
+            if (gameItem == null && sym == null) continue; // empty or unknown: draw nothing
+            // area of the layer inside the canvas: whole box, or one of 9 positions of a half size box
+            float aw = cw, ah = ch, ax = cx0, ayBot = cyBot;
+            if (layer.small()) {
+                aw = cw / 2f; ah = ch / 2f;
+                ax += (layer.slot() % 3) * aw / 2f;
+                ayBot += (2 - layer.slot() / 3) * ah / 2f;
             }
-            float x0 = lx / GRID, size = sz / GRID, y0 = 1f - (ly + sz) / GRID;
-            float x1 = x0 + size, y1 = y0 + size, eps = (i + 1) * DECAL_EPS;
+            float eps = (i + 1) * DECAL_EPS;
+            if (gameItem != null) {
+                renderItemLayer(gameItem, pose, buffers, light, overlay, ax + aw / 2f, ayBot + ah / 2f, Math.min(aw, ah), eps);
+                continue;
+            }
+            float x0 = ax, x1 = ax + aw, y0 = ayBot, y1 = ayBot + ah;
             float zf = Z_FRONT + eps, zb = Z_BACK - eps;
-            int tint = layers.get(i).tint() | 0xFF000000; // cutout shader: force opaque
+            int tint = layer.tint() | 0xFF000000; // cutout shader: force opaque
             TextureAtlasSprite sprite = atlas.apply(sym.sprite());
             emit(vc, p, new Quad(new float[]{x0, y0, zf, x1, y0, zf, x1, y1, zf, x0, y1, zf},
                     new float[]{0, 1, 1, 1, 1, 0, 0, 0}, 0, 0, 1), sprite, tint, light, overlay);
             emit(vc, p, new Quad(new float[]{x0, y0, zb, x0, y1, zb, x1, y1, zb, x1, y0, zb},
                     new float[]{0, 1, 0, 0, 1, 0, 1, 1}, 0, 0, -1), sprite, tint, light, overlay);
         }
+    }
+
+    /** Draws a game item centered at (cx, cy) (model space) with edge length {@code size}, on the front and mirrored on the back. */
+    private static void renderItemLayer(Item item, PoseStack pose, MultiBufferSource buffers, int light, int overlay,
+                                        float cx, float cy, float size, float eps) {
+        ItemStack s = new ItemStack(item);
+        net.minecraft.client.renderer.entity.ItemRenderer ir = Minecraft.getInstance().getItemRenderer();
+        for (int side = 0; side < 2; side++) {
+            pose.pushPose();
+            float dz = size / 32f + eps; // half the flat item thickness plus the decal lift, so it rests on the face
+            pose.translate(cx, cy, side == 0 ? Z_FRONT + dz : Z_BACK - dz);
+            if (side == 1) pose.mulPose(com.mojang.math.Axis.YP.rotationDegrees(180f));
+            pose.scale(size, size, size);
+            ir.renderStatic(s, ItemDisplayContext.GUI, light, overlay, pose, buffers, Minecraft.getInstance().level, 0);
+            pose.popPose();
+        }
+    }
+
+    /**
+     * The canvas of a base item: bounding box of the non-transparent pixels of its card texture, computed once per
+     * sprite. Resolution independent (16, 32, ... px give the same fractions). Client only.
+     *
+     * @param base the registered base item
+     * @return {@code {left, top, right, bottom}} as fractions 0..1 of the item's 16 GUI units, y from the top;
+     *         the full square if the texture is empty
+     */
+    public static float[] canvas(LayeredLookRegistry.BaseItem base) {
+        Function<ResourceLocation, TextureAtlasSprite> atlas =
+                Minecraft.getInstance().getTextureAtlas(TextureAtlas.LOCATION_BLOCKS);
+        return canvas(atlas.apply(base.cardSprite()));
+    }
+
+    private static float[] canvas(TextureAtlasSprite sprite) {
+        return CANVAS.computeIfAbsent(sprite, sp -> {
+            float[] full = {0, 0, 1, 1};
+            try {
+                SpriteContents c = sp.contents();
+                int w = c.width(), h = c.height(), minX = w, minY = h, maxX = -1, maxY = -1;
+                for (int y = 0; y < h; y++)
+                    for (int x = 0; x < w; x++)
+                        if (!c.isTransparent(0, x, y)) {
+                            minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+                            minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+                        }
+                if (maxX < 0) return full;
+                return new float[]{(float) minX / w, (float) minY / h, (float) (maxX + 1) / w, (float) (maxY + 1) / h};
+            } catch (RuntimeException e) { // unreadable texture: whole item
+                return full;
+            }
+        });
     }
 
     private static void emit(VertexConsumer vc, PoseStack.Pose pose, Quad q, TextureAtlasSprite sprite,

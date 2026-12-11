@@ -5,18 +5,30 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Items;
 
 /**
- * One layer of a {@link LayeredLook}: a symbol drawn on top of the base item's card.
+ * One layer of a {@link LayeredLook}: a symbol or a game item drawn on top of the base item's card, inside the
+ * card's canvas (bounding box of its opaque pixels, see
+ * {@link net.kroia.modutilities.layered.client.LayeredItemRenderer#canvas}).
+ *
+ * <p>A layer shows either a symbol or a game item. If {@code item} is set it wins and {@code symbol} is ignored.
+ * Item layers ignore {@code tint} (the item keeps its own colors), keep the item's aspect ratio and are centered
+ * in their area; symbols are stretched to fill it.
  *
  * @param symbol symbol id as registered through {@link LayeredLookRegistry#registerSymbols}
  *               (e.g. {@code "banksystem:leaf"}); an empty string draws nothing
+ * @param item   registry name of a game item (e.g. {@code "minecraft:diamond"}) drawn instead of the symbol;
+ *               empty = a symbol layer
  * @param tint   ARGB tint multiplied onto the symbol texture (alpha is ignored, always drawn opaque)
  * @param small  true = half size variant of the symbol, placed at {@code slot}; false = fills the layer slot
  * @param slot   position of the small variant inside the layer slot, 0..8 row by row from the top-left
  *               ({@link #SLOT_CENTER} = 4); ignored while {@code small} is false
  */
-public record ItemLayer(String symbol, int tint, boolean small, int slot) {
+public record ItemLayer(String symbol, String item, int tint, boolean small, int slot) {
     /** Longest accepted symbol id, guards against oversized network/NBT data. */
     public static final int MAX_SYMBOL_LENGTH = 64;
     /** Slot index of the center of the 3x3 slot grid. */
@@ -24,8 +36,9 @@ public record ItemLayer(String symbol, int tint, boolean small, int slot) {
 
     /** Persistent (NBT/JSON) codec; {@code small} and {@code slot} are omitted while at their defaults (large, center). */
     public static final Codec<ItemLayer> CODEC = RecordCodecBuilder.create(i -> i.group(
-            Codec.string(0, MAX_SYMBOL_LENGTH).fieldOf("symbol").forGetter(ItemLayer::symbol),
-            Codec.INT.fieldOf("tint").forGetter(ItemLayer::tint),
+            Codec.string(0, MAX_SYMBOL_LENGTH).optionalFieldOf("symbol", "").forGetter(ItemLayer::symbol),
+            Codec.string(0, MAX_SYMBOL_LENGTH).optionalFieldOf("item", "").forGetter(ItemLayer::item),
+            Codec.INT.optionalFieldOf("tint", 0xFFFFFFFF).forGetter(ItemLayer::tint),
             Codec.BOOL.optionalFieldOf("small", false).forGetter(ItemLayer::small),
             Codec.intRange(0, 8).optionalFieldOf("slot", SLOT_CENTER).forGetter(ItemLayer::slot)
     ).apply(i, ItemLayer::new));
@@ -33,13 +46,32 @@ public record ItemLayer(String symbol, int tint, boolean small, int slot) {
     /** Network codec. */
     public static final StreamCodec<RegistryFriendlyByteBuf, ItemLayer> STREAM_CODEC = StreamCodec.composite(
             ByteBufCodecs.stringUtf8(MAX_SYMBOL_LENGTH), ItemLayer::symbol,
+            ByteBufCodecs.stringUtf8(MAX_SYMBOL_LENGTH), ItemLayer::item,
             ByteBufCodecs.INT, ItemLayer::tint,
             ByteBufCodecs.BOOL, ItemLayer::small,
             ByteBufCodecs.VAR_INT, ItemLayer::slot,
             ItemLayer::new);
 
-    /** Large layer (fills its slot). */
-    public ItemLayer(String symbol, int tint) { this(symbol, tint, false, SLOT_CENTER); }
+    /** Large symbol layer (fills the canvas). */
+    public ItemLayer(String symbol, int tint) { this(symbol, "", tint, false, SLOT_CENTER); }
+
+    /** Symbol layer with size and slot. */
+    public ItemLayer(String symbol, int tint, boolean small, int slot) { this(symbol, "", tint, small, slot); }
+
+    /** @return a large game item layer */
+    public static ItemLayer ofItem(String itemName) { return new ItemLayer("", itemName, 0xFFFFFFFF, false, SLOT_CENTER); }
+
+    /** @return true if the layer draws nothing (neither symbol nor item) */
+    public boolean isEmpty() { return symbol.isEmpty() && item.isEmpty(); }
+
+    /** @return the game item of an item layer, or {@code null} if this is no item layer or the name is unknown */
+    public Item itemOrNull() {
+        if (item.isEmpty()) return null;
+        ResourceLocation id = ResourceLocation.tryParse(item);
+        if (id == null) return null;
+        Item i = BuiltInRegistries.ITEM.get(id);
+        return i == Items.AIR ? null : i;
+    }
 
     /** Clamps the slot into 0..8. */
     public ItemLayer {
@@ -47,13 +79,15 @@ public record ItemLayer(String symbol, int tint, boolean small, int slot) {
     }
 
     /** @return a copy with another symbol, keeping tint, size and slot */
-    public ItemLayer withSymbol(String s) { return new ItemLayer(s, tint, small, slot); }
+    public ItemLayer withSymbol(String s) { return new ItemLayer(s, "", tint, small, slot); }
+    /** @return a copy showing the game item (registry name) instead of a symbol */
+    public ItemLayer withItem(String name) { return new ItemLayer("", name, tint, small, slot); }
     /** @return a copy with another tint */
-    public ItemLayer withTint(int t) { return new ItemLayer(symbol, t, small, slot); }
+    public ItemLayer withTint(int t) { return new ItemLayer(symbol, item, t, small, slot); }
     /** @return a copy with the small variant switched on or off */
-    public ItemLayer withSmall(boolean v) { return new ItemLayer(symbol, tint, v, slot); }
+    public ItemLayer withSmall(boolean v) { return new ItemLayer(symbol, item, tint, v, slot); }
     /** @return a copy at another slot */
-    public ItemLayer withSlot(int s) { return new ItemLayer(symbol, tint, small, s); }
+    public ItemLayer withSlot(int s) { return new ItemLayer(symbol, item, tint, small, s); }
 
     /**
      * Moves a slot of the 3x3 grid one step, each axis clamped on its own (top-left from bottom-right ends in the center,

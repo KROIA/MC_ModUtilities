@@ -19,6 +19,9 @@
   "gui.modutilities.layered.tint_preview.tooltip": "所选图层的当前颜色。",
   "gui.modutilities.layered.ok.tooltip": "应用图标。",
   "gui.modutilities.layered.cancel.tooltip": "放弃所有更改。",
+  "gui.modutilities.layered.mode_items": "物品",
+  "gui.modutilities.layered.mode_symbols": "符号",
+  "gui.modutilities.layered.mode.tooltip": "在符号网格和游戏物品选择之间切换。",
   "gui.modutilities.layered.small": "小",
   "gui.modutilities.layered.small.tooltip": "为所选图层使用半尺寸符号。",
   "gui.modutilities.layered.slot.tooltip": "将小符号向此方向移动一格(中心按钮:居中)。"

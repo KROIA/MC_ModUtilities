@@ -3,6 +3,7 @@ package net.kroia.modutilities.layered.client;
 import net.kroia.modutilities.gui.elements.Button;
 import net.kroia.modutilities.gui.elements.CheckBox;
 import net.kroia.modutilities.gui.elements.EmptyButton;
+import net.kroia.modutilities.gui.elements.ItemSelectionView;
 import net.kroia.modutilities.gui.elements.Frame;
 import net.kroia.modutilities.gui.elements.TabElement;
 import net.kroia.modutilities.gui.elements.TextBox;
@@ -11,6 +12,7 @@ import net.kroia.modutilities.layered.ItemLayer;
 import net.kroia.modutilities.layered.LayeredLook;
 import net.kroia.modutilities.layered.LayeredLookRegistry;
 import net.kroia.modutilities.layered.LayeredLookRegistry.Symbol;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -25,6 +27,8 @@ import java.util.function.Supplier;
  * Editor widget for a {@link LayeredLook}: preview of the base item, a layer list (add, remove, move up/down,
  * at most {@link LayeredLook#MAX_LAYERS}), a symbol grid for the selected layer, tint swatches plus a hex field
  * and OK/Cancel. An optional extra tab supplied by the caller is shown next to the layer tab.
+ * A button switches the symbol grid to an item picker, so a layer can show a game item instead of a symbol
+ * (see {@link ItemLayer}). The preview draws the same canvas box as the renderer (faint outline).
  * Every control has a hover tooltip (lang keys {@code gui.modutilities.layered.*}).
  *
  * <p>Fixed size: {@link #WIDTH} x {@link #HEIGHT} (plus the tab bar when an extra tab is given, see
@@ -55,6 +59,9 @@ public class LayeredLookEditor extends GuiElement {
     private final List<Cell> rows = new ArrayList<>();
     private final Button addButton, removeButton, upButton, downButton, okButton, cancelButton;
     private final SymbolGrid grid;
+    private final ItemSelectionView itemPicker;
+    private final Button modeButton;
+    private boolean itemMode = false;
     private final TextBox hexBox = new TextBox(COL_B, 128, 56);
     private final Cell hexSwatch;
     private final CheckBox smallBox;
@@ -104,6 +111,11 @@ public class LayeredLookEditor extends GuiElement {
         grid.setHoverTooltipSupplier(grid::tooltip);
         mainPanel.addChild(grid);
 
+        itemPicker = new ItemSelectionView(this::pickItem);
+        itemPicker.setBounds(COL_B, 8, COL_B_W, 80);
+        itemPicker.setEnabled(false);
+        mainPanel.addChild(itemPicker);
+
         SwatchRow swatches = new SwatchRow(PALETTE, this::pickTint);
         swatches.setBounds(COL_B, 92, COL_B_W, 30);
         swatches.setHoverTooltipSupplier(() -> tip("swatch"));
@@ -120,6 +132,11 @@ public class LayeredLookEditor extends GuiElement {
         }, null, () -> tip("tint_preview"));
         hexSwatch.setBounds(COL_B + 62, 128, 15, 15); // same height and row as the hex box
         mainPanel.addChild(hexSwatch);
+
+        modeButton = new Button("", () -> { itemMode = !itemMode; refresh(); });
+        modeButton.setBounds(COL_B + 84, 128, COL_B_W - 84, 15);
+        modeButton.setHoverTooltipSupplier(() -> tip("mode"));
+        mainPanel.addChild(modeButton);
 
         int btnX = COL_B + (COL_B_W - 166) / 2;
         okButton = mkButton(Component.translatable("gui.modutilities.ok").getString(), btnX, 148, "ok",
@@ -163,7 +180,7 @@ public class LayeredLookEditor extends GuiElement {
     /** @return the look as currently edited (layers without a symbol are dropped) */
     public LayeredLook currentLook() {
         List<ItemLayer> out = new ArrayList<>();
-        for (ItemLayer l : layers) if (!l.symbol().isEmpty()) out.add(l);
+        for (ItemLayer l : layers) if (!l.isEmpty()) out.add(l);
         return new LayeredLook(out);
     }
 
@@ -198,6 +215,12 @@ public class LayeredLookEditor extends GuiElement {
 
     private void pickSymbol(Symbol s) {
         layers.set(selected, layers.get(selected).withSymbol(s.id()));
+        refresh();
+    }
+
+    private void pickItem(ItemStack s) {
+        if (s.isEmpty()) return;
+        layers.set(selected, layers.get(selected).withItem(BuiltInRegistries.ITEM.getKey(s.getItem()).toString()));
         refresh();
     }
 
@@ -252,6 +275,10 @@ public class LayeredLookEditor extends GuiElement {
         addButton.setEnabled(layers.size() < LayeredLook.MAX_LAYERS);
         upButton.setEnabled(selected > 0);
         downButton.setEnabled(selected < layers.size() - 1);
+        itemMode = itemMode || !layers.get(selected).item().isEmpty();
+        grid.setEnabled(!itemMode);
+        itemPicker.setEnabled(itemMode);
+        modeButton.setText(Component.translatable("gui.modutilities.layered." + (itemMode ? "mode_symbols" : "mode_items")).getString());
         smallBox.setChecked(layers.get(selected).small());
         for (Cell c : slotButtons) c.setEnabled(layers.get(selected).small());
         hexBox.setText(String.format("#%06X", layers.get(selected).tint() & 0xFFFFFF));
@@ -262,6 +289,8 @@ public class LayeredLookEditor extends GuiElement {
         ItemStack stack = new ItemStack(baseItem);
         LayeredLookRegistry.setLook(stack, currentLook());
         preview.stack = stack;
+        LayeredLookRegistry.BaseItem base = LayeredLookRegistry.getBase(baseItem);
+        if (base != null) preview.canvas = LayeredItemRenderer.canvas(base);
     }
 
     // ---- widgets ----
@@ -284,15 +313,17 @@ public class LayeredLookEditor extends GuiElement {
         ItemLayer l = layers.get(idx);
         int bg = idx == selected ? 0xFF5577AA : (c.isMouseOver() ? 0xFF666666 : 0xFF444444);
         c.drawRect(0, 0, c.getWidth(), c.getHeight(), bg);
-        String name = l.symbol().isEmpty() ? Component.translatable("gui.modutilities.layered.empty").getString()
-                : l.symbol().substring(l.symbol().indexOf(':') + 1);
+        String shown = l.item().isEmpty() ? l.symbol() : l.item();
+        String name = shown.isEmpty() ? Component.translatable("gui.modutilities.layered.empty").getString()
+                : shown.substring(shown.indexOf(':') + 1);
         c.drawText((idx + 1) + ": " + name, 3, 3, 0xFFFFFFFF);
-        c.drawRect(c.getWidth() - 12, 3, 8, 8, l.tint() | 0xFF000000);
+        if (l.item().isEmpty()) c.drawRect(c.getWidth() - 12, 3, 8, 8, l.tint() | 0xFF000000);
     }
 
-    /** Large preview of the edited stack (3x item scale). */
+    /** Large preview of the edited stack (3x item scale) with a faint outline of the layer canvas. */
     private static final class Preview extends GuiElement {
         ItemStack stack = ItemStack.EMPTY;
+        float[] canvas = {0, 0, 1, 1};
         Preview() { setHoverTooltipSupplier(() -> tip("preview")); }
         @Override protected void render() {
             var g = getGraphics();
@@ -301,6 +332,9 @@ public class LayeredLookEditor extends GuiElement {
             g.scale(3, 3, 1);
             drawItem(stack, 0, 0);
             g.popPose();
+            int w = getWidth(), h = getHeight();
+            drawFrame((int) (canvas[0] * w), (int) (canvas[1] * h), (int) ((canvas[2] - canvas[0]) * w),
+                    (int) ((canvas[3] - canvas[1]) * h), 0x40FFFFFF, 1);
         }
         @Override protected void layoutChanged() {}
     }

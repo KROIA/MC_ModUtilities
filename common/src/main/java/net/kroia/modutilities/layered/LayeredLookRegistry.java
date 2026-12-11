@@ -39,7 +39,8 @@ public final class LayeredLookRegistry {
                     .networkSynchronized(LayeredLook.STREAM_CODEC).build());
 
     /**
-     * Where a layer is drawn on the card, in pixels of a 32x32 card grid (origin top left).
+     * Legacy placement, now ignored: layers are drawn into the canvas (opaque bounding box of the card sprite).
+     * Where a layer was drawn on the card, in pixels of a 32x32 card grid (origin top left).
      *
      * @param x    left edge
      * @param y    top edge
