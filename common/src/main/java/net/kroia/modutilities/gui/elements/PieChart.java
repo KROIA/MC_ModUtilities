@@ -13,9 +13,8 @@ import java.util.function.IntConsumer;
  * Pie chart: one coloured slice per value, the slice angle is proportional to the value.
  * <p>
  * Slices start at 12 o'clock and run clockwise in the order they were added. They are drawn as
- * triangle fans through the quad vertex buffer ({@link #drawVertexBuffer_QUADS(VertexBuffer)}); a thin
- * gap of {@link #setSliceGap(float)} pixels separates neighbouring slices (the element background shows
- * through). The chart is a circle centred in the element, its diameter is the smaller element side.
+ * triangle fans through the quad vertex buffer ({@link #drawVertexBuffer_QUADS(VertexBuffer)}); slices
+ * touch edge to edge by default; {@link #setSliceGap(float)} can add a gap (the element background shows through). The chart is a circle centred in the element, its diameter is the smaller element side.
  * <ul>
  *   <li>No slices, or all values {@code <= 0}: a flat disc in the {@linkplain #setEmptyColor(int) empty colour}.</li>
  *   <li>One slice: a full disc without gap.</li>
@@ -48,7 +47,8 @@ public class PieChart extends GuiElement {
 
     private final List<Slice> slices = new ArrayList<>();
     private final VertexBuffer buffer = new VertexBuffer();
-    private float sliceGap = 1.5f;
+    private float sliceGap = 0f;
+    private int highlighted = -1;
     private int emptyColor = 0xFF3A3A3A;
     private int hovered = -1;
     private IntConsumer onHoveredSliceChanged;
@@ -101,6 +101,42 @@ public class PieChart extends GuiElement {
      */
     public void setSliceGap(float pixels) {
         this.sliceGap = Math.max(0, pixels);
+    }
+
+    /**
+     * Highlights one slice (drawn clearly brighter than the mouse-hover shade), e.g. while the mouse is over
+     * the matching row of a list next to the chart.
+     *
+     * @param index slice index, {@code -1} = no highlight
+     */
+    public void setHighlightedSlice(int index) {
+        this.highlighted = index;
+    }
+
+    /** @return the highlighted slice index, {@code -1} if none */
+    public int getHighlightedSlice() {
+        return highlighted;
+    }
+
+    /** Distance from the centre, as a fraction of the radius, at which slice icons are drawn. */
+    private static final double ICON_DIST = 0.62;
+    /** Icon edge length in pixels. */
+    private static final double ICON_SIZE = 16;
+
+    /**
+     * Smallest slice angle at which the icons of two neighbouring slices cannot overlap and the icon still
+     * fits in the slice. Icon centres sit at {@code d = r * 0.62}; two neighbours are at least {@code angle}
+     * apart (mid angle to mid angle), their centres {@code 2 d sin(angle/2)} apart. Two 16 px squares never
+     * overlap when the centres are at least the diagonal {@code 16 * sqrt(2)} apart (this also covers
+     * "fits inside the slice", which needs only 18 px of chord).
+     *
+     * @param radius pie radius in pixels
+     * @return minimum slice angle in radians, {@code 2 pi} (never) if the pie is too small
+     */
+    public static double minIconAngle(double radius) {
+        double d = radius * ICON_DIST;
+        double x = ICON_SIZE * Math.sqrt(2) / (2 * d);
+        return x >= 1 ? TWO_PI : 2 * Math.asin(x);
     }
 
     /** @param color packed ARGB colour of the disc shown when there is nothing to draw */
@@ -222,7 +258,7 @@ public class PieChart extends GuiElement {
         for (int i = 0; i < v.length; i++)
             if (counts(v[i])) { drawn++; last = i; }
         if (drawn == 1) { // single slice: whole disc, no gap
-            fan(cx, cy, r, 0, TWO_PI, shade(slices.get(last).color(), last == hovered));
+            fan(cx, cy, r, 0, TWO_PI, shade(slices.get(last).color(), last == hovered, last == highlighted));
             if (slices.get(last).hatched()) hatch(cx, cy, r, 0, TWO_PI);
             drawIcons(cx, cy, r, b, v);
             return;
@@ -232,7 +268,7 @@ public class PieChart extends GuiElement {
             if (!counts(v[i])) continue;
             double a0 = b[i] * TWO_PI + inset, a1 = b[i + 1] * TWO_PI - inset;
             if (a1 > a0) {
-                fan(cx, cy, r, a0, a1, shade(slices.get(i).color(), i == hovered));
+                fan(cx, cy, r, a0, a1, shade(slices.get(i).color(), i == hovered, i == highlighted));
                 if (slices.get(i).hatched()) hatch(cx, cy, r, a0, a1);
             }
         }
@@ -255,7 +291,7 @@ public class PieChart extends GuiElement {
             double mid = (b[i] + b[i + 1]) / 2 * TWO_PI;
             boolean whole = b[i + 1] - b[i] > 0.999;
             double dist = whole ? 0 : r * 0.62;
-            if (!whole && (b[i + 1] - b[i]) * TWO_PI * dist < 18) continue; // arc too short for a 16 px icon
+            if (!whole && (b[i + 1] - b[i]) * TWO_PI < minIconAngle(r)) continue; // neighbouring icons could overlap
             drawItem(s.icon(), Math.round(cx + (float) (Math.sin(mid) * dist)) - 8, Math.round(cy - (float) (Math.cos(mid) * dist)) - 8);
         }
     }
@@ -275,12 +311,13 @@ public class PieChart extends GuiElement {
     }
 
     /** Brightens the colour of the hovered slice. */
-    private static int shade(int argb, boolean hover) {
-        if (!hover) return argb;
+    private static int shade(int argb, boolean hover, boolean highlight) {
+        if (!hover && !highlight) return argb;
+        int add = highlight ? 75 : 40;
         int a = argb >>> 24, r = (argb >> 16) & 255, g = (argb >> 8) & 255, bl = argb & 255;
-        r = Math.min(255, r + 40);
-        g = Math.min(255, g + 40);
-        bl = Math.min(255, bl + 40);
+        r = Math.min(255, r + add);
+        g = Math.min(255, g + add);
+        bl = Math.min(255, bl + add);
         return (a << 24) | (r << 16) | (g << 8) | bl;
     }
 }
