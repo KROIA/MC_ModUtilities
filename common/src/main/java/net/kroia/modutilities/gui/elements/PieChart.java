@@ -3,6 +3,8 @@ package net.kroia.modutilities.gui.elements;
 import net.kroia.modutilities.gui.elements.base.GuiElement;
 import net.kroia.modutilities.gui.elements.base.VertexBuffer;
 
+import net.minecraft.world.item.ItemStack;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.IntConsumer;
@@ -29,9 +31,15 @@ public class PieChart extends GuiElement {
      * One slice of the chart.
      *
      * @param value the size of the slice; slices with {@code value <= 0} are not drawn
-     * @param color packed ARGB colour of the slice
+     * @param color packed ARGB colour of the slice; the alpha byte makes the slice lighter (see through)
+     * @param icon  optional item drawn at the centre of the slice (skipped for very thin slices); {@link ItemStack#EMPTY} = none
+     * @param hatched draws a stripe pattern over the slice (e.g. for a short position)
      */
-    public record Slice(double value, int color) {
+    public record Slice(double value, int color, ItemStack icon, boolean hatched) {
+        /** Plain slice without icon and pattern. @param value size @param color packed ARGB (alpha = opacity) */
+        public Slice(double value, int color) {
+            this(value, color, ItemStack.EMPTY, false);
+        }
     }
 
     private static final double TWO_PI = Math.PI * 2;
@@ -215,13 +223,40 @@ public class PieChart extends GuiElement {
             if (counts(v[i])) { drawn++; last = i; }
         if (drawn == 1) { // single slice: whole disc, no gap
             fan(cx, cy, r, 0, TWO_PI, shade(slices.get(last).color(), last == hovered));
+            if (slices.get(last).hatched()) hatch(cx, cy, r, 0, TWO_PI);
+            drawIcons(cx, cy, r, b, v);
             return;
         }
         double inset = sliceGap > 0 ? Math.asin(Math.min(1, (sliceGap / 2) / Math.max(1, r))) : 0;
         for (int i = 0; i < v.length; i++) {
             if (!counts(v[i])) continue;
             double a0 = b[i] * TWO_PI + inset, a1 = b[i + 1] * TWO_PI - inset;
-            if (a1 > a0) fan(cx, cy, r, a0, a1, shade(slices.get(i).color(), i == hovered));
+            if (a1 > a0) {
+                fan(cx, cy, r, a0, a1, shade(slices.get(i).color(), i == hovered));
+                if (slices.get(i).hatched()) hatch(cx, cy, r, a0, a1);
+            }
+        }
+        drawIcons(cx, cy, r, b, v);
+    }
+
+    /** Dark stripes (alternating wedges of about 6 degrees) over a slice. */
+    private void hatch(float cx, float cy, double r, double a0, double a1) {
+        double step = Math.toRadians(6);
+        int n = Math.max(1, (int) Math.ceil((a1 - a0) / step));
+        for (int k = 1; k < n; k += 2)
+            fan(cx, cy, r, a0 + (a1 - a0) * k / n, a0 + (a1 - a0) * (k + 1) / n, 0x66000000);
+    }
+
+    /** Draws the icon of every slice that has one and is wide enough, at the slice centre. */
+    private void drawIcons(float cx, float cy, double r, double[] b, double[] v) {
+        for (int i = 0; i < v.length; i++) {
+            Slice s = slices.get(i);
+            if (!counts(v[i]) || s.icon() == null || s.icon().isEmpty()) continue;
+            double mid = (b[i] + b[i + 1]) / 2 * TWO_PI;
+            boolean whole = b[i + 1] - b[i] > 0.999;
+            double dist = whole ? 0 : r * 0.62;
+            if (!whole && (b[i + 1] - b[i]) * TWO_PI * dist < 18) continue; // arc too short for a 16 px icon
+            drawItem(s.icon(), Math.round(cx + (float) (Math.sin(mid) * dist)) - 8, Math.round(cy - (float) (Math.cos(mid) * dist)) - 8);
         }
     }
 
