@@ -38,6 +38,8 @@ public final class LayeredItemRenderer {
     private static final float Z_FRONT = 8.5f / 16.0f;
     /** Decal lift per layer off the card face, avoids z-fighting. */
     private static final float DECAL_EPS = 0.002f;
+    /** Z thickness of a flat or unrotated block item layer; small so that later layers always sit in front of it. */
+    private static final float ITEM_DEPTH = 0.01f;
     /** Per-sprite canvas box, see {@link #canvas}. */
     private static final Map<TextureAtlasSprite, float[]> CANVAS = new WeakHashMap<>();
 
@@ -76,6 +78,7 @@ public final class LayeredItemRenderer {
         float[] cv = canvas(card);
         float cx0 = cv[0], cx1 = cv[2], cyTop = 1f - cv[1], cyBot = 1f - cv[3]; // model space, y up
         float cw = cx1 - cx0, ch = cyTop - cyBot;
+        float zCursor = Z_FRONT; // layers stack in z: each starts in front of everything the previous ones occupy
         for (int i = 0; i < layers.size(); i++) {
             ItemLayer layer = layers.get(i);
             Item gameItem = layer.itemOrNull();
@@ -89,12 +92,14 @@ public final class LayeredItemRenderer {
                 ayBot += (2 - layer.slot() / 3) * ah / 2f;
             }
             float eps = (i + 1) * DECAL_EPS;
+            zCursor += DECAL_EPS;
             if (gameItem != null) {
-                renderItemLayer(gameItem, pose, buffers, light, overlay, ax + aw / 2f, ayBot + ah / 2f, Math.min(aw, ah), eps);
+                zCursor += renderItemLayer(gameItem, layer, pose, buffers, light, overlay, ax + aw / 2f, ayBot + ah / 2f,
+                        Math.min(aw, ah), zCursor);
                 continue;
             }
             float x0 = ax, x1 = ax + aw, y0 = ayBot, y1 = ayBot + ah;
-            float zf = Z_FRONT + eps, zb = Z_BACK - eps;
+            float zf = zCursor, zb = Z_BACK - eps;
             int tint = layer.tint() | 0xFF000000; // cutout shader: force opaque
             TextureAtlasSprite sprite = atlas.apply(sym.sprite());
             emit(vc, p, new Quad(new float[]{x0, y0, zf, x1, y0, zf, x1, y1, zf, x0, y1, zf},
@@ -107,19 +112,41 @@ public final class LayeredItemRenderer {
     /**
      * Draws a game item once, front side only, centered at (cx, cy) (model space) with edge length {@code size}.
      * Block items (3D GUI models) get their GUI display transform cancelled so they face forward and are squashed
-     * flat in z; flat items keep the plain GUI look.
+     * flat in z; flat items keep the plain GUI look. A block layer with a rotation ({@link ItemLayer#isRotated}) is
+     * instead drawn with its full depth, rotated around its center by rx/ry/rz and scaled so that its projection
+     * fits the area exactly (it never leaves the area, front side only).
+     *
+     * @param zBase model-space z where the layer's back may start (everything below belongs to earlier layers)
+     * @return the z depth the layer occupies, so the next layer starts behind it in depth order
      */
-    private static void renderItemLayer(Item item, PoseStack pose, MultiBufferSource buffers, int light, int overlay,
-                                        float cx, float cy, float size, float eps) {
+    private static float renderItemLayer(Item item, ItemLayer layer, PoseStack pose, MultiBufferSource buffers, int light, int overlay,
+                                        float cx, float cy, float size, float zBase) {
         ItemStack s = new ItemStack(item);
         net.minecraft.client.renderer.entity.ItemRenderer ir = Minecraft.getInstance().getItemRenderer();
         net.minecraft.client.resources.model.BakedModel model = ir.getModel(s, Minecraft.getInstance().level, null, 0);
         boolean block = model.isGui3d();
+        boolean rotated = block && layer.isRotated();
+        float depth;
         pose.pushPose();
-        float zScale = block ? size / 8f : size; // block: flat slab, front face only is visible anyway
-        float dz = zScale / 2f + eps;            // back of the item rests on the card face
-        pose.translate(cx, cy, Z_FRONT + dz);
-        pose.scale(size, size, zScale);
+        if (rotated) {
+            org.joml.Quaternionf q = new org.joml.Quaternionf().rotationXYZ((float) Math.toRadians(layer.rx()),
+                    (float) Math.toRadians(layer.ry()), (float) Math.toRadians(layer.rz()));
+            org.joml.Matrix3f m = new org.joml.Matrix3f().rotation(q);
+            // extent of the unit cube along each axis after the rotation = sum of |row| (cube spans -0.5..0.5)
+            float ex = Math.abs(m.m00) + Math.abs(m.m10) + Math.abs(m.m20);
+            float ey = Math.abs(m.m01) + Math.abs(m.m11) + Math.abs(m.m21);
+            float ez = Math.abs(m.m02) + Math.abs(m.m12) + Math.abs(m.m22);
+            float k = size / Math.max(ex, ey);
+            depth = k * ez;
+            pose.translate(cx, cy, zBase + depth / 2f); // rests on the previous layer, whole depth in front of it
+            pose.scale(k, k, k);
+            pose.mulPose(q);
+        } else {
+            float zScale = ITEM_DEPTH; // flat slab: front face only is visible anyway
+            depth = zScale;
+            pose.translate(cx, cy, zBase + zScale / 2f); // back of the item rests on the previous layer
+            pose.scale(size, size, zScale);
+        }
         if (block) { // cancel the GUI transform (iso rotation, scale, offset) so the front face looks at the viewer
             net.minecraft.client.renderer.block.model.ItemTransform t = model.getTransforms().gui;
             pose.scale(1f / t.scale.x(), 1f / t.scale.y(), 1f / t.scale.z());
@@ -129,6 +156,16 @@ public final class LayeredItemRenderer {
         }
         ir.renderStatic(s, ItemDisplayContext.GUI, light, overlay, pose, buffers, Minecraft.getInstance().level, 0);
         pose.popPose();
+        return depth;
+    }
+
+    /**
+     * @param item a game item
+     * @return true if the item has a 3D GUI model (blocks), i.e. its layer can be rotated. Client only.
+     */
+    public static boolean isGui3d(Item item) {
+        Minecraft mc = Minecraft.getInstance();
+        return mc.getItemRenderer().getModel(new ItemStack(item), mc.level, null, 0).isGui3d();
     }
 
     /**

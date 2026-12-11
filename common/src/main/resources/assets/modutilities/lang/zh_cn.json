@@ -24,5 +24,9 @@
   "gui.modutilities.layered.mode.tooltip": "在符号网格和游戏物品选择之间切换。",
   "gui.modutilities.layered.small": "小",
   "gui.modutilities.layered.small.tooltip": "为所选图层使用半尺寸符号。",
-  "gui.modutilities.layered.slot.tooltip": "将小符号向此方向移动一格(中心按钮:居中)。"
+  "gui.modutilities.layered.slot.tooltip": "将小符号向此方向移动一格(中心按钮:居中)。",
+  "gui.modutilities.layered.rot_plus.tooltip": "绕此轴将3D物品旋转15度。",
+  "gui.modutilities.layered.rot_minus.tooltip": "绕此轴将3D物品旋转-15度。",
+  "gui.modutilities.layered.rot_reset": "重置",
+  "gui.modutilities.layered.rot_reset.tooltip": "重置旋转(正面平面视角)。"
 }

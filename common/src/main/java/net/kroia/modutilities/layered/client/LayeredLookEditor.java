@@ -12,6 +12,7 @@ import net.kroia.modutilities.layered.ItemLayer;
 import net.kroia.modutilities.layered.LayeredLook;
 import net.kroia.modutilities.layered.LayeredLookRegistry;
 import net.kroia.modutilities.layered.LayeredLookRegistry.Symbol;
+import net.minecraft.client.Minecraft;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.Item;
@@ -66,6 +67,11 @@ public class LayeredLookEditor extends GuiElement {
     private final Cell hexSwatch;
     private final CheckBox smallBox;
     private final List<Cell> slotButtons = new ArrayList<>();
+    /** Rotation controls (3 axes x [-, label, +] plus reset), visible only for 3D item layers. */
+    private final List<Cell> rotCells = new ArrayList<>();
+    private static final String[] AXES = {"X", "Y", "Z"};
+    /** Rotation step of the +/- buttons in degrees. */
+    private static final int ROT_STEP = 15;
     /** Left edge of the right column (symbols, colours, tint, buttons). */
     private static final int COL_B = 106;
     /** Width of the right column. */
@@ -96,7 +102,7 @@ public class LayeredLookEditor extends GuiElement {
 
         for (int i = 0; i < LayeredLook.MAX_LAYERS; i++) {
             final int idx = i;
-            Cell row = new Cell(c -> paintRow(c, idx), () -> select(idx), () -> tip("layer_row"));
+            Cell row = new Cell(c -> paintRow(c, idx), () -> select(idx), () -> rowTip(idx));
             row.setBounds(6, 60 + i * 15, 94, 14);
             rows.add(row);
             mainPanel.addChild(row);
@@ -158,6 +164,17 @@ public class LayeredLookEditor extends GuiElement {
         smallBox.setHoverTooltipSupplier(() -> tip("small"));
         mainPanel.addChild(smallBox);
 
+        // rotation of 3D item layers: per axis [-] label [+], below it a reset button, under the layer buttons
+        for (int a = 0; a < 3; a++) {
+            final int axis = a;
+            int x = 6 + a * 32;
+            rotCells.add(addRot(new Cell(c -> paintRotButton(c, "-"), () -> rotate(axis, -ROT_STEP), () -> tip("rot_minus")), x, 144, 9));
+            rotCells.add(addRot(new Cell(c -> paintRotLabel(c, axis), null, () -> rotTip(axis)), x + 10, 144, 11));
+            rotCells.add(addRot(new Cell(c -> paintRotButton(c, "+"), () -> rotate(axis, ROT_STEP), () -> tip("rot_plus")), x + 22, 144, 9));
+        }
+        rotCells.add(addRot(new Cell(c -> paintRotButton(c, Component.translatable("gui.modutilities.layered.rot_reset").getString()),
+                () -> setRotation(0, 0, 0), () -> tip("rot_reset")), 6, 157, 94));
+
         if (hasExtra) {
             TabElement tabs = new TabElement();
             tabs.addTab(Component.translatable("gui.modutilities.layered.tab_layers").getString(), mainPanel);
@@ -187,7 +204,11 @@ public class LayeredLookEditor extends GuiElement {
     // ---- editing actions ----
 
     private void select(int idx) {
-        if (idx < layers.size()) { selected = idx; refresh(); }
+        if (idx < layers.size()) {
+            selected = idx;
+            itemMode = !layers.get(idx).item().isEmpty(); // default to the mode matching the layer; the toggle still switches freely
+            refresh();
+        }
     }
 
     private void addLayer() {
@@ -241,6 +262,49 @@ public class LayeredLookEditor extends GuiElement {
         refresh();
     }
 
+    /** @return true if the layer is a game item with a 3D model, the only layers that can be rotated */
+    private static boolean rotatable(ItemLayer l) {
+        Item i = l.itemOrNull();
+        return i != null && LayeredItemRenderer.isGui3d(i);
+    }
+
+    private Cell addRot(Cell c, int x, int y, int w) {
+        c.setBounds(x, y, w, 11);
+        mainPanel.addChild(c);
+        return c;
+    }
+
+    /** Adds {@code delta} degrees to one axis (0 = x, 1 = y, 2 = z) of the selected layer; wraps at 360. */
+    private void rotate(int axis, int delta) {
+        ItemLayer l = layers.get(selected);
+        setRotation(l.rx() + (axis == 0 ? delta : 0), l.ry() + (axis == 1 ? delta : 0), l.rz() + (axis == 2 ? delta : 0));
+    }
+
+    private void setRotation(int x, int y, int z) {
+        layers.set(selected, layers.get(selected).withRotation(x, y, z));
+        updatePreview();
+    }
+
+    private int angle(int axis) {
+        ItemLayer l = layers.get(selected);
+        return axis == 0 ? l.rx() : axis == 1 ? l.ry() : l.rz();
+    }
+
+    private String rotTip(int axis) {
+        return AXES[axis] + ": " + angle(axis) + "\u00B0";
+    }
+
+    private void paintRotButton(Cell c, String text) {
+        c.drawRect(0, 0, c.getWidth(), c.getHeight(), c.isMouseOver() ? 0xFF666666 : 0xFF444444);
+        c.drawText(text, (c.getWidth() - Minecraft.getInstance().font.width(text)) / 2, 2, 0xFFFFFFFF);
+    }
+
+    private void paintRotLabel(Cell c, int axis) {
+        boolean turned = angle(axis) != 0;
+        c.drawRect(0, 0, c.getWidth(), c.getHeight(), 0xFF2A2A2A);
+        c.drawText(AXES[axis], (c.getWidth() - 6) / 2, 2, turned ? 0xFFFFD060 : 0xFFAAAAAA);
+    }
+
     private void moveSmall(int dx, int dy) {
         ItemLayer l = layers.get(selected);
         if (l.small()) layers.set(selected, l.withSlot(ItemLayer.moveSlot(l.slot(), dx, dy)));
@@ -275,12 +339,13 @@ public class LayeredLookEditor extends GuiElement {
         addButton.setEnabled(layers.size() < LayeredLook.MAX_LAYERS);
         upButton.setEnabled(selected > 0);
         downButton.setEnabled(selected < layers.size() - 1);
-        itemMode = itemMode || !layers.get(selected).item().isEmpty();
         grid.setEnabled(!itemMode);
         itemPicker.setEnabled(itemMode);
         modeButton.setText(Component.translatable("gui.modutilities.layered." + (itemMode ? "mode_symbols" : "mode_items")).getString());
         smallBox.setChecked(layers.get(selected).small());
         for (Cell c : slotButtons) c.setEnabled(layers.get(selected).small());
+        boolean rot = rotatable(layers.get(selected));
+        for (Cell c : rotCells) c.setEnabled(rot);
         hexBox.setText(String.format("#%06X", layers.get(selected).tint() & 0xFFFFFF));
         updatePreview();
     }
@@ -308,6 +373,14 @@ public class LayeredLookEditor extends GuiElement {
         return Component.translatable("gui.modutilities.layered." + key + ".tooltip").getString();
     }
 
+    /** Row tooltip: the full layer name (the row text is ellipsized) above the usual hint. */
+    private String rowTip(int idx) {
+        if (idx >= layers.size()) return tip("layer_row");
+        ItemLayer l = layers.get(idx);
+        String shown = l.item().isEmpty() ? l.symbol() : l.item();
+        return shown.isEmpty() ? tip("layer_row") : shown + "\n" + tip("layer_row");
+    }
+
     private void paintRow(Cell c, int idx) {
         if (idx >= layers.size()) return;
         ItemLayer l = layers.get(idx);
@@ -316,7 +389,12 @@ public class LayeredLookEditor extends GuiElement {
         String shown = l.item().isEmpty() ? l.symbol() : l.item();
         String name = shown.isEmpty() ? Component.translatable("gui.modutilities.layered.empty").getString()
                 : shown.substring(shown.indexOf(':') + 1);
-        c.drawText((idx + 1) + ": " + name, 3, 3, 0xFFFFFFFF);
+        String full = (idx + 1) + ": " + name;
+        var font = Minecraft.getInstance().font;
+        int maxW = c.getWidth() - 6 - (l.item().isEmpty() ? 12 : 0); // leave room for the tint swatch of symbol layers
+        String shownText = full;
+        if (font.width(full) > maxW) shownText = font.plainSubstrByWidth(full, maxW - font.width("...")) + "...";
+        c.drawText(shownText, 3, 3, 0xFFFFFFFF);
         if (l.item().isEmpty()) c.drawRect(c.getWidth() - 12, 3, 8, 8, l.tint() | 0xFF000000);
     }
 

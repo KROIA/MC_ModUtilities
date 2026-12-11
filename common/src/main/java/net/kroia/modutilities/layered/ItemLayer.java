@@ -27,8 +27,11 @@ import net.minecraft.world.item.Items;
  * @param small  true = half size variant of the symbol, placed at {@code slot}; false = fills the layer slot
  * @param slot   position of the small variant inside the layer slot, 0..8 row by row from the top-left
  *               ({@link #SLOT_CENTER} = 4); ignored while {@code small} is false
+ * @param rx     rotation around the x axis in degrees 0..359 (3D item layers only, 0 = front-facing flat look)
+ * @param ry     rotation around the y axis in degrees 0..359 (3D item layers only)
+ * @param rz     rotation around the z axis in degrees 0..359 (3D item layers only)
  */
-public record ItemLayer(String symbol, String item, int tint, boolean small, int slot) {
+public record ItemLayer(String symbol, String item, int tint, boolean small, int slot, int rx, int ry, int rz) {
     /** Longest accepted symbol id, guards against oversized network/NBT data. */
     public static final int MAX_SYMBOL_LENGTH = 64;
     /** Slot index of the center of the 3x3 slot grid. */
@@ -40,17 +43,29 @@ public record ItemLayer(String symbol, String item, int tint, boolean small, int
             Codec.string(0, MAX_SYMBOL_LENGTH).optionalFieldOf("item", "").forGetter(ItemLayer::item),
             Codec.INT.optionalFieldOf("tint", 0xFFFFFFFF).forGetter(ItemLayer::tint),
             Codec.BOOL.optionalFieldOf("small", false).forGetter(ItemLayer::small),
-            Codec.intRange(0, 8).optionalFieldOf("slot", SLOT_CENTER).forGetter(ItemLayer::slot)
+            Codec.intRange(0, 8).optionalFieldOf("slot", SLOT_CENTER).forGetter(ItemLayer::slot),
+            Codec.INT.optionalFieldOf("rx", 0).forGetter(ItemLayer::rx),
+            Codec.INT.optionalFieldOf("ry", 0).forGetter(ItemLayer::ry),
+            Codec.INT.optionalFieldOf("rz", 0).forGetter(ItemLayer::rz)
     ).apply(i, ItemLayer::new));
 
     /** Network codec. */
-    public static final StreamCodec<RegistryFriendlyByteBuf, ItemLayer> STREAM_CODEC = StreamCodec.composite(
-            ByteBufCodecs.stringUtf8(MAX_SYMBOL_LENGTH), ItemLayer::symbol,
-            ByteBufCodecs.stringUtf8(MAX_SYMBOL_LENGTH), ItemLayer::item,
-            ByteBufCodecs.INT, ItemLayer::tint,
-            ByteBufCodecs.BOOL, ItemLayer::small,
-            ByteBufCodecs.VAR_INT, ItemLayer::slot,
-            ItemLayer::new);
+    public static final StreamCodec<RegistryFriendlyByteBuf, ItemLayer> STREAM_CODEC = new StreamCodec<>() {
+        // hand written: StreamCodec.composite supports at most 6 fields
+        private final StreamCodec<io.netty.buffer.ByteBuf, String> str = ByteBufCodecs.stringUtf8(MAX_SYMBOL_LENGTH);
+        @Override public ItemLayer decode(RegistryFriendlyByteBuf b) {
+            return new ItemLayer(str.decode(b), str.decode(b), b.readInt(), b.readBoolean(), b.readVarInt(),
+                    b.readVarInt(), b.readVarInt(), b.readVarInt());
+        }
+        @Override public void encode(RegistryFriendlyByteBuf b, ItemLayer l) {
+            str.encode(b, l.symbol); str.encode(b, l.item);
+            b.writeInt(l.tint); b.writeBoolean(l.small); b.writeVarInt(l.slot);
+            b.writeVarInt(l.rx); b.writeVarInt(l.ry); b.writeVarInt(l.rz);
+        }
+    };
+
+    /** Layer without rotation. */
+    public ItemLayer(String symbol, String item, int tint, boolean small, int slot) { this(symbol, item, tint, small, slot, 0, 0, 0); }
 
     /** Large symbol layer (fills the canvas). */
     public ItemLayer(String symbol, int tint) { this(symbol, "", tint, false, SLOT_CENTER); }
@@ -76,18 +91,26 @@ public record ItemLayer(String symbol, String item, int tint, boolean small, int
     /** Clamps the slot into 0..8. */
     public ItemLayer {
         slot = Math.max(0, Math.min(8, slot));
+        rx = Math.floorMod(rx, 360);
+        ry = Math.floorMod(ry, 360);
+        rz = Math.floorMod(rz, 360);
     }
 
+    /** @return true if any rotation axis is non-zero */
+    public boolean isRotated() { return rx != 0 || ry != 0 || rz != 0; }
+    /** @return a copy with another rotation in degrees (wrapped to 0..359) */
+    public ItemLayer withRotation(int x, int y, int z) { return new ItemLayer(symbol, item, tint, small, slot, x, y, z); }
+
     /** @return a copy with another symbol, keeping tint, size and slot */
-    public ItemLayer withSymbol(String s) { return new ItemLayer(s, "", tint, small, slot); }
+    public ItemLayer withSymbol(String s) { return new ItemLayer(s, "", tint, small, slot, 0, 0, 0); }
     /** @return a copy showing the game item (registry name) instead of a symbol */
-    public ItemLayer withItem(String name) { return new ItemLayer("", name, tint, small, slot); }
+    public ItemLayer withItem(String name) { return new ItemLayer("", name, tint, small, slot, 0, 0, 0); }
     /** @return a copy with another tint */
-    public ItemLayer withTint(int t) { return new ItemLayer(symbol, item, t, small, slot); }
+    public ItemLayer withTint(int t) { return new ItemLayer(symbol, item, t, small, slot, rx, ry, rz); }
     /** @return a copy with the small variant switched on or off */
-    public ItemLayer withSmall(boolean v) { return new ItemLayer(symbol, item, tint, v, slot); }
+    public ItemLayer withSmall(boolean v) { return new ItemLayer(symbol, item, tint, v, slot, rx, ry, rz); }
     /** @return a copy at another slot */
-    public ItemLayer withSlot(int s) { return new ItemLayer(symbol, item, tint, small, s); }
+    public ItemLayer withSlot(int s) { return new ItemLayer(symbol, item, tint, small, s, rx, ry, rz); }
 
     /**
      * Moves a slot of the 3x3 grid one step, each axis clamped on its own (top-left from bottom-right ends in the center,

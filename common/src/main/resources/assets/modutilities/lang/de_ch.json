@@ -23,5 +23,9 @@
   "gui.modutilities.layered.mode.tooltip": "Zwischen Symbolraster und Item-Auswahl wechseln.",
   "gui.modutilities.layered.small": "Klein",
   "gui.modutilities.layered.small.tooltip": "Halbe Symbolgrösse für die gewählte Ebene verwenden.",
-  "gui.modutilities.layered.slot.tooltip": "Das kleine Symbol eine Position in diese Richtung verschieben (Mitte: zentrieren)."
+  "gui.modutilities.layered.slot.tooltip": "Das kleine Symbol eine Position in diese Richtung verschieben (Mitte: zentrieren).",
+  "gui.modutilities.layered.rot_plus.tooltip": "Das 3D-Item um diese Achse um 15 Grad drehen.",
+  "gui.modutilities.layered.rot_minus.tooltip": "Das 3D-Item um diese Achse um -15 Grad drehen.",
+  "gui.modutilities.layered.rot_reset": "Zurücksetzen",
+  "gui.modutilities.layered.rot_reset.tooltip": "Drehung zurücksetzen (flache Frontansicht)."
 }

@@ -30,7 +30,20 @@ public class LayeredLookTests extends TestSuite {
         addTest("layered_look_constructor_caps_layers", this::constructorCaps);
         addTest("layered_look_small_slot_roundtrip_and_legacy", this::smallRoundtrip);
         addTest("layered_item_layer_roundtrip_and_legacy", this::itemLayer);
+        addTest("layered_layer_rotation_roundtrip_wrap_and_omitted_at_zero", this::rotation);
         addTest("layered_layer_move_slot_clamps_per_axis", this::moveSlot);
+    }
+
+    private TestResult rotation() {
+        ItemLayer l = ItemLayer.ofItem("minecraft:furnace").withRotation(30, -15, 375);
+        TestResult r = assertTrue("angles wrap to 0..359", l.rx() == 30 && l.ry() == 345 && l.rz() == 15);
+        if (!r.passed()) return r;
+        JsonElement json = ItemLayer.CODEC.encodeStart(JsonOps.INSTANCE, l).getOrThrow();
+        r = assertEquals("rotation must survive", l, ItemLayer.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow());
+        if (!r.passed()) return r;
+        JsonElement flat = ItemLayer.CODEC.encodeStart(JsonOps.INSTANCE, ItemLayer.ofItem("minecraft:furnace")).getOrThrow();
+        String s = flat.toString();
+        return assertTrue("rotation 0 is omitted", !s.contains("rx") && !s.contains("ry") && !s.contains("rz"));
     }
 
     private TestResult roundtrip() {

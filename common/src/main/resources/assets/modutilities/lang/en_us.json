@@ -31,5 +31,9 @@
   "gui.modutilities.layered.mode.tooltip": "Switch between the symbol grid and the game item picker.",
   "gui.modutilities.layered.small": "Small",
   "gui.modutilities.layered.small.tooltip": "Use the half size variant of the symbol for the selected layer.",
-  "gui.modutilities.layered.slot.tooltip": "Move the small symbol one position in this direction (centre button: to the centre)."
+  "gui.modutilities.layered.slot.tooltip": "Move the small symbol one position in this direction (centre button: to the centre).",
+  "gui.modutilities.layered.rot_plus.tooltip": "Rotate the 3D item around this axis by 15 degrees.",
+  "gui.modutilities.layered.rot_minus.tooltip": "Rotate the 3D item around this axis by -15 degrees.",
+  "gui.modutilities.layered.rot_reset": "Reset",
+  "gui.modutilities.layered.rot_reset.tooltip": "Reset the rotation (front-facing flat look)."
 }
