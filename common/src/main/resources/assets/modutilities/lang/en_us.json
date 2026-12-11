@@ -25,5 +25,8 @@
   "gui.modutilities.layered.hex.tooltip": "Tint of the selected layer as hex code, e.g. #FF8800.",
   "gui.modutilities.layered.tint_preview.tooltip": "Current tint of the selected layer.",
   "gui.modutilities.layered.ok.tooltip": "Apply the icon.",
-  "gui.modutilities.layered.cancel.tooltip": "Discard all changes."
+  "gui.modutilities.layered.cancel.tooltip": "Discard all changes.",
+  "gui.modutilities.layered.small": "Small",
+  "gui.modutilities.layered.small.tooltip": "Use the half size variant of the symbol for the selected layer.",
+  "gui.modutilities.layered.slot.tooltip": "Move the small symbol one position in this direction (centre button: to the centre)."
 }

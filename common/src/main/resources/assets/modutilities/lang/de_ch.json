@@ -17,5 +17,8 @@
   "gui.modutilities.layered.hex.tooltip": "Farbe der ausgewählten Ebene als Hex-Code, z. B. #FF8800.",
   "gui.modutilities.layered.tint_preview.tooltip": "Aktuelle Farbe der ausgewählten Ebene.",
   "gui.modutilities.layered.ok.tooltip": "Icon übernehmen.",
-  "gui.modutilities.layered.cancel.tooltip": "Alle Änderungen verwerfen."
+  "gui.modutilities.layered.cancel.tooltip": "Alle Änderungen verwerfen.",
+  "gui.modutilities.layered.small": "Klein",
+  "gui.modutilities.layered.small.tooltip": "Halbe Symbolgrösse für die gewählte Ebene verwenden.",
+  "gui.modutilities.layered.slot.tooltip": "Das kleine Symbol eine Position in diese Richtung verschieben (Mitte: zentrieren)."
 }

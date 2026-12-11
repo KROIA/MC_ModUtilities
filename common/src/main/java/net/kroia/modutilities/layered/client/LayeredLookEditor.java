@@ -1,6 +1,7 @@
 package net.kroia.modutilities.layered.client;
 
 import net.kroia.modutilities.gui.elements.Button;
+import net.kroia.modutilities.gui.elements.CheckBox;
 import net.kroia.modutilities.gui.elements.EmptyButton;
 import net.kroia.modutilities.gui.elements.Frame;
 import net.kroia.modutilities.gui.elements.TabElement;
@@ -31,7 +32,7 @@ import java.util.function.Supplier;
  */
 public class LayeredLookEditor extends GuiElement {
     /** Width of the editor in pixels. */
-    public static final int WIDTH = 240;
+    public static final int WIDTH = 300;
     /** Height of the layer tab in pixels. */
     public static final int HEIGHT = 170;
     private static final int TAB_BAR = 20;
@@ -54,8 +55,14 @@ public class LayeredLookEditor extends GuiElement {
     private final List<Cell> rows = new ArrayList<>();
     private final Button addButton, removeButton, upButton, downButton, okButton, cancelButton;
     private final SymbolGrid grid;
-    private final TextBox hexBox = new TextBox(96, 128, 56);
+    private final TextBox hexBox = new TextBox(COL_B, 128, 56);
     private final Cell hexSwatch;
+    private final CheckBox smallBox;
+    private final List<Cell> slotButtons = new ArrayList<>();
+    /** Left edge of the right column (symbols, colours, tint, buttons). */
+    private static final int COL_B = 106;
+    /** Width of the right column. */
+    private static final int COL_B_W = WIDTH - COL_B - 6;
 
     /**
      * Creates the editor.
@@ -83,7 +90,7 @@ public class LayeredLookEditor extends GuiElement {
         for (int i = 0; i < LayeredLook.MAX_LAYERS; i++) {
             final int idx = i;
             Cell row = new Cell(c -> paintRow(c, idx), () -> select(idx), () -> tip("layer_row"));
-            row.setBounds(6, 60 + i * 15, 84, 14);
+            row.setBounds(6, 60 + i * 15, 94, 14);
             rows.add(row);
             mainPanel.addChild(row);
         }
@@ -93,12 +100,12 @@ public class LayeredLookEditor extends GuiElement {
         downButton = mkButton("\u2193", 72, 122, "down", () -> moveLayer(1));
 
         grid = new SymbolGrid(symbols, this::pickSymbol, () -> layers.get(selected).symbol());
-        grid.setBounds(96, 6, 138, 82);
+        grid.setBounds(COL_B, 8, COL_B_W, 80);
         grid.setHoverTooltipSupplier(grid::tooltip);
         mainPanel.addChild(grid);
 
         SwatchRow swatches = new SwatchRow(PALETTE, this::pickTint);
-        swatches.setBounds(96, 92, 138, 30);
+        swatches.setBounds(COL_B, 92, COL_B_W, 30);
         swatches.setHoverTooltipSupplier(() -> tip("swatch"));
         mainPanel.addChild(swatches);
 
@@ -111,14 +118,28 @@ public class LayeredLookEditor extends GuiElement {
             c.drawRect(0, 0, c.getWidth(), c.getHeight(), 0xFF000000);
             c.drawRect(1, 1, c.getWidth() - 2, c.getHeight() - 2, layers.get(selected).tint() | 0xFF000000);
         }, null, () -> tip("tint_preview"));
-        hexSwatch.setBounds(158, 130, 14, 14);
+        hexSwatch.setBounds(COL_B + 62, 128, 15, 15); // same height and row as the hex box
         mainPanel.addChild(hexSwatch);
 
-        okButton = mkButton(Component.translatable("gui.modutilities.ok").getString(), 96, 148, "ok",
+        int btnX = COL_B + (COL_B_W - 166) / 2;
+        okButton = mkButton(Component.translatable("gui.modutilities.ok").getString(), btnX, 148, "ok",
                 () -> onOk.accept(currentLook()));
-        okButton.setSize(60, 18);
-        cancelButton = mkButton(Component.translatable("gui.modutilities.cancel").getString(), 162, 148, "cancel", onCancel);
-        cancelButton.setSize(60, 18);
+        okButton.setSize(90, 18);
+        cancelButton = mkButton(Component.translatable("gui.modutilities.cancel").getString(), btnX + 96, 148, "cancel", onCancel);
+        cancelButton.setSize(70, 18);
+
+        // small variant: checkbox + 3x3 position buttons right of the preview
+        for (int slot = 0; slot < 9; slot++) {
+            final int dx = slot % 3 - 1, dy = slot / 3 - 1;
+            Cell c = new Cell(cell -> paintSlotButton(cell, dx, dy), () -> moveSmall(dx, dy), () -> tip("slot"));
+            c.setBounds(60 + (slot % 3) * 11, 6 + (slot / 3) * 11, 10, 10);
+            slotButtons.add(c);
+            mainPanel.addChild(c);
+        }
+        smallBox = new CheckBox(58, 41, 42, 12, Component.translatable("gui.modutilities.layered.small").getString(),
+                this::setSmall);
+        smallBox.setHoverTooltipSupplier(() -> tip("small"));
+        mainPanel.addChild(smallBox);
 
         if (hasExtra) {
             TabElement tabs = new TabElement();
@@ -176,20 +197,53 @@ public class LayeredLookEditor extends GuiElement {
     }
 
     private void pickSymbol(Symbol s) {
-        layers.set(selected, new ItemLayer(s.id(), layers.get(selected).tint()));
+        layers.set(selected, layers.get(selected).withSymbol(s.id()));
         refresh();
     }
 
     private void pickTint(int argb) {
-        layers.set(selected, new ItemLayer(layers.get(selected).symbol(), argb | 0xFF000000));
+        layers.set(selected, layers.get(selected).withTint(argb | 0xFF000000));
         refresh();
     }
 
     private void hexTyped(String text) {
         String h = text.startsWith("#") ? text.substring(1) : text;
         if (h.length() != 6) return; // incomplete: keep the tint until the code is complete
-        layers.set(selected, new ItemLayer(layers.get(selected).symbol(), 0xFF000000 | Integer.parseInt(h, 16)));
+        layers.set(selected, layers.get(selected).withTint(0xFF000000 | Integer.parseInt(h, 16)));
         updatePreview(); // do not rewrite the hex box while the user types
+    }
+
+    private void setSmall(boolean small) {
+        layers.set(selected, layers.get(selected).withSmall(small));
+        refresh();
+    }
+
+    private void moveSmall(int dx, int dy) {
+        ItemLayer l = layers.get(selected);
+        if (l.small()) layers.set(selected, l.withSlot(ItemLayer.moveSlot(l.slot(), dx, dy)));
+        refresh();
+    }
+
+    /** Draws a position button: frame, an arrow towards (dx, dy) or a dot for the center; greyed while not small. */
+    private void paintSlotButton(Cell c, int dx, int dy) {
+        boolean on = layers.get(selected).small();
+        int bg = !on ? 0xFF2A2A2A : (c.isMouseOver() ? 0xFF666666 : 0xFF444444);
+        int fg = on ? 0xFFFFFFFF : 0xFF666666;
+        int w = c.getWidth(), h = c.getHeight();
+        c.drawRect(0, 0, w, h, bg);
+        int cx = w / 2, cy = h / 2;
+        if (dx == 0 && dy == 0) { c.drawRect(cx - 1, cy - 1, 2, 2, fg); return; }
+        // arrow: shaft from the middle towards the direction, head of two pixels either side of the tip
+        int tx = cx + dx * 3, ty = cy + dy * 3;
+        for (int k = -2; k <= 3; k++) c.drawRect(cx + dx * k, cy + dy * k, 1, 1, fg);
+        if (dx != 0 && dy != 0) { // diagonal: the shaft is the diagonal, head = two pixels along the axes
+            c.drawRect(tx - dx * 2, ty, 1, 1, fg); c.drawRect(tx - dx, ty, 1, 1, fg);
+            c.drawRect(tx, ty - dy * 2, 1, 1, fg); c.drawRect(tx, ty - dy, 1, 1, fg);
+        } else if (dx != 0) {
+            c.drawRect(tx - dx, ty - 1, 1, 1, fg); c.drawRect(tx - dx, ty + 1, 1, 1, fg);
+        } else {
+            c.drawRect(tx - 1, ty - dy, 1, 1, fg); c.drawRect(tx + 1, ty - dy, 1, 1, fg);
+        }
     }
 
     /** Syncs preview, buttons and hex field with the model. */
@@ -198,6 +252,8 @@ public class LayeredLookEditor extends GuiElement {
         addButton.setEnabled(layers.size() < LayeredLook.MAX_LAYERS);
         upButton.setEnabled(selected > 0);
         downButton.setEnabled(selected < layers.size() - 1);
+        smallBox.setChecked(layers.get(selected).small());
+        for (Cell c : slotButtons) c.setEnabled(layers.get(selected).small());
         hexBox.setText(String.format("#%06X", layers.get(selected).tint() & 0xFFFFFF));
         updatePreview();
     }
@@ -263,7 +319,7 @@ public class LayeredLookEditor extends GuiElement {
 
     /** Scrollable grid of symbol textures (16x16 each) with hover names. */
     private static final class SymbolGrid extends GuiElement {
-        private static final int CELL = 18;
+        private static final int CELL = 19; // 18 px cell + 1 px gap; the 16 px texture sits 1 px inside
         private final List<Symbol> symbols;
         private final Consumer<Symbol> onPick;
         private final Supplier<String> current;
@@ -273,9 +329,13 @@ public class LayeredLookEditor extends GuiElement {
             this.symbols = symbols; this.onPick = onPick; this.current = current;
         }
         private int cols() { return Math.max(1, getWidth() / CELL); }
-        private int visibleRows() { return Math.max(1, getHeight() / CELL); }
+        private int visibleRows() { return Math.max(1, (getHeight() - TOP) / CELL); }
         private int maxScroll() { return Math.max(0, (symbols.size() + cols() - 1) / cols() - visibleRows()); }
+        /** Left margin that centers the used columns in the view. */
+        private int left() { return (getWidth() - cols() * CELL + 1) / 2; }
+        private static final int TOP = 2;
         private int indexAt(int mx, int my) {
+            mx -= left(); my -= TOP;
             int c = mx / CELL, r = my / CELL;
             if (mx < 0 || my < 0 || c >= cols() || r >= visibleRows()) return -1;
             int i = (r + scrollRow) * cols() + c;
@@ -293,8 +353,9 @@ public class LayeredLookEditor extends GuiElement {
                 Symbol s = symbols.get(i);
                 boolean sel = s.id().equals(current.get());
                 boolean hov = indexAt(getMouseX(), getMouseY()) == i;
-                drawRect(c * CELL, r * CELL, CELL - 1, CELL - 1, sel ? 0xFF5577AA : (hov ? 0xFF666666 : 0xFF333333));
-                drawTexture(s.texture(), c * CELL + 1, r * CELL + 1, 0, 0, 16, 16, 16, 16);
+                int x = left() + c * CELL, y = TOP + r * CELL;
+                drawRect(x, y, CELL - 1, CELL - 1, sel ? 0xFF5577AA : (hov ? 0xFF666666 : 0xFF333333));
+                drawTexture(s.texture(), x + 1, y + 1, 0, 0, 16, 16, 16, 16);
             }
         }
         @Override protected boolean mouseClickedOverElement(int button) {
@@ -316,13 +377,16 @@ public class LayeredLookEditor extends GuiElement {
         private final Consumer<Integer> onPick;
         SwatchRow(int[] colors, Consumer<Integer> onPick) { this.colors = colors; this.onPick = onPick; }
         private int indexAt(int mx, int my) {
+            mx -= left();
             if (mx < 0 || my < 0) return -1;
             int i = (my / 15) * 8 + mx / 17;
             return mx / 17 < 8 && i < colors.length ? i : -1;
         }
+        /** Left margin that centers the 8 columns (8 * 17 - 3 px wide) in the view. */
+        private int left() { return (getWidth() - (8 * 17 - 3)) / 2; }
         @Override protected void render() {
             for (int i = 0; i < colors.length; i++) {
-                int x = (i % 8) * 17, y = (i / 8) * 15;
+                int x = left() + (i % 8) * 17, y = (i / 8) * 15;
                 drawRect(x, y, 14, 14, indexAt(getMouseX(), getMouseY()) == i ? 0xFFFFFFFF : 0xFF000000);
                 drawRect(x + 1, y + 1, 12, 12, colors[i]);
             }

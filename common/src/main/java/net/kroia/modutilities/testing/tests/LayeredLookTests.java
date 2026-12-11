@@ -28,6 +28,8 @@ public class LayeredLookTests extends TestSuite {
         addTest("layered_look_codec_roundtrip", this::roundtrip);
         addTest("layered_look_codec_rejects_more_than_max_layers", this::rejectsTooMany);
         addTest("layered_look_constructor_caps_layers", this::constructorCaps);
+        addTest("layered_look_small_slot_roundtrip_and_legacy", this::smallRoundtrip);
+        addTest("layered_layer_move_slot_clamps_per_axis", this::moveSlot);
     }
 
     private TestResult roundtrip() {
@@ -49,5 +51,29 @@ public class LayeredLookTests extends TestSuite {
     private TestResult constructorCaps() {
         List<ItemLayer> five = java.util.Collections.nCopies(LayeredLook.MAX_LAYERS + 1, new ItemLayer("a:b", 0));
         return assertEquals("constructor keeps at most MAX_LAYERS", LayeredLook.MAX_LAYERS, new LayeredLook(five).layers().size());
+    }
+
+    private TestResult smallRoundtrip() {
+        LayeredLook look = new LayeredLook(List.of(new ItemLayer("a:b", 0xFF112233, true, 2)));
+        JsonElement json = LayeredLook.CODEC.encodeStart(JsonOps.INSTANCE, look).getOrThrow();
+        TestResult r = assertEquals("small + slot must survive", look, LayeredLook.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow());
+        if (!r.passed()) return r;
+        JsonElement old = LayeredLook.CODEC.encodeStart(JsonOps.INSTANCE, new LayeredLook(List.of(new ItemLayer("a:b", 1)))).getOrThrow();
+        TestResult r2 = assertTrue("large layers must not write small/slot", !old.toString().contains("small") && !old.toString().contains("slot"));
+        if (!r2.passed()) return r2;
+        JsonElement legacy = com.google.gson.JsonParser.parseString("[{\"symbol\":\"a:b\",\"tint\":-1}]");
+        LayeredLook parsed = LayeredLook.CODEC.parse(JsonOps.INSTANCE, legacy).getOrThrow();
+        return assertTrue("old JSON reads as large", !parsed.layers().get(0).small());
+    }
+
+    private TestResult moveSlot() {
+        int center = ItemLayer.SLOT_CENTER;
+        TestResult r = assertEquals("top-left from bottom-right ends in the center", center, ItemLayer.moveSlot(8, -1, -1));
+        if (!r.passed()) return r;
+        r = assertEquals("top-left from top-center moves one left", 0, ItemLayer.moveSlot(1, -1, -1));
+        if (!r.passed()) return r;
+        r = assertEquals("top-left stays", 0, ItemLayer.moveSlot(0, -1, -1));
+        if (!r.passed()) return r;
+        return assertEquals("center button", center, ItemLayer.moveSlot(6, 0, 0));
     }
 }

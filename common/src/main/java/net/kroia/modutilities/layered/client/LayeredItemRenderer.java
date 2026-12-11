@@ -76,7 +76,14 @@ public final class LayeredItemRenderer {
             LayeredLookRegistry.Symbol sym = LayeredLookRegistry.getSymbol(layers.get(i).symbol());
             if (sym == null) continue; // empty or unknown id: draw nothing
             LayeredLookRegistry.LayerSlot s = base.slots().get(i);
-            float x0 = s.x() / GRID, size = s.size() / GRID, y0 = 1f - (s.y() + s.size()) / GRID;
+            ItemLayer layer = layers.get(i);
+            float sz = s.size(), lx = s.x(), ly = s.y();
+            if (layer.small()) { // half size, moved to one of 3x3 positions inside the full slot
+                sz = s.size() / 2f;
+                lx += (layer.slot() % 3) * sz / 2f;
+                ly += (layer.slot() / 3) * sz / 2f;
+            }
+            float x0 = lx / GRID, size = sz / GRID, y0 = 1f - (ly + sz) / GRID;
             float x1 = x0 + size, y1 = y0 + size, eps = (i + 1) * DECAL_EPS;
             float zf = Z_FRONT + eps, zb = Z_BACK - eps;
             int tint = layers.get(i).tint() | 0xFF000000; // cutout shader: force opaque
