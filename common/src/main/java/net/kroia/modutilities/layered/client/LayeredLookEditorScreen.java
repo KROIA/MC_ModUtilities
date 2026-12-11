@@ -33,7 +33,7 @@ public class LayeredLookEditorScreen extends GuiScreen {
     public LayeredLookEditorScreen(Screen parent, Item baseItem, LayeredLook initial,
                                    List<LayeredLookRegistry.Symbol> symbols,
                                    @Nullable LayeredLookEditor.ExtraTab extra, Consumer<LayeredLook> onOk) {
-        super(Component.translatable("gui.modutilities.layered.title"));
+        super(Component.translatable("gui.modutilities.layered.title"), parent); // parent: ESC returns to the opener
         editor = new LayeredLookEditor(baseItem, initial, symbols, extra,
                 look -> { onOk.accept(look); ClientCompat.setScreen(parent); },
                 () -> ClientCompat.setScreen(parent));
