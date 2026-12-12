@@ -1,0 +1,106 @@
+package net.kroia.modutilities.testing.tests;
+
+import com.google.gson.JsonElement;
+import com.mojang.serialization.JsonOps;
+import net.kroia.modutilities.layered.ItemLayer;
+import net.kroia.modutilities.layered.LayeredLook;
+import net.kroia.modutilities.testing.categories.ModUtilitiesTestCategories;
+import net.kroia.testkit.TestCategory;
+import net.kroia.testkit.TestResult;
+import net.kroia.testkit.TestSuite;
+
+import java.util.List;
+
+/** Codec checks for {@link LayeredLook}: round trip, layer cap. */
+public class LayeredLookTests extends TestSuite {
+    @Override
+    public TestCategory getCategory() {
+        return ModUtilitiesTestCategories.PERSISTENCE;
+    }
+
+    @Override
+    public boolean needsGame() {
+        return false;
+    }
+
+    @Override
+    public void registerTests() {
+        addTest("layered_look_codec_roundtrip", this::roundtrip);
+        addTest("layered_look_codec_rejects_more_than_max_layers", this::rejectsTooMany);
+        addTest("layered_look_constructor_caps_layers", this::constructorCaps);
+        addTest("layered_look_small_slot_roundtrip_and_legacy", this::smallRoundtrip);
+        addTest("layered_item_layer_roundtrip_and_legacy", this::itemLayer);
+        addTest("layered_layer_rotation_roundtrip_wrap_and_omitted_at_zero", this::rotation);
+        addTest("layered_layer_move_slot_clamps_per_axis", this::moveSlot);
+    }
+
+    private TestResult rotation() {
+        ItemLayer l = ItemLayer.ofItem("minecraft:furnace").withRotation(30, -15, 375);
+        TestResult r = assertTrue("angles wrap to 0..359", l.rx() == 30 && l.ry() == 345 && l.rz() == 15);
+        if (!r.passed()) return r;
+        JsonElement json = ItemLayer.CODEC.encodeStart(JsonOps.INSTANCE, l).getOrThrow();
+        r = assertEquals("rotation must survive", l, ItemLayer.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow());
+        if (!r.passed()) return r;
+        JsonElement flat = ItemLayer.CODEC.encodeStart(JsonOps.INSTANCE, ItemLayer.ofItem("minecraft:furnace")).getOrThrow();
+        String s = flat.toString();
+        return assertTrue("rotation 0 is omitted", !s.contains("rx") && !s.contains("ry") && !s.contains("rz"));
+    }
+
+    private TestResult roundtrip() {
+        LayeredLook look = new LayeredLook(List.of(new ItemLayer("banksystem:leaf", 0xFF112233), new ItemLayer("", 0xFFFFFFFF)));
+        JsonElement json = LayeredLook.CODEC.encodeStart(JsonOps.INSTANCE, look).getOrThrow();
+        LayeredLook back = LayeredLook.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
+        return assertEquals("look must survive encode/decode", look, back);
+    }
+
+    private TestResult rejectsTooMany() {
+        JsonElement json = LayeredLook.CODEC.encodeStart(JsonOps.INSTANCE, LayeredLook.EMPTY).getOrThrow();
+        com.google.gson.JsonArray arr = new com.google.gson.JsonArray();
+        for (int i = 0; i <= LayeredLook.MAX_LAYERS; i++) {
+            arr.add(ItemLayer.CODEC.encodeStart(JsonOps.INSTANCE, new ItemLayer("a:b", i)).getOrThrow());
+        }
+        return assertTrue("5 layers must not decode", LayeredLook.CODEC.parse(JsonOps.INSTANCE, arr).result().isEmpty());
+    }
+
+    private TestResult constructorCaps() {
+        List<ItemLayer> five = java.util.Collections.nCopies(LayeredLook.MAX_LAYERS + 1, new ItemLayer("a:b", 0));
+        return assertEquals("constructor keeps at most MAX_LAYERS", LayeredLook.MAX_LAYERS, new LayeredLook(five).layers().size());
+    }
+
+    private TestResult smallRoundtrip() {
+        LayeredLook look = new LayeredLook(List.of(new ItemLayer("a:b", 0xFF112233, true, 2)));
+        JsonElement json = LayeredLook.CODEC.encodeStart(JsonOps.INSTANCE, look).getOrThrow();
+        TestResult r = assertEquals("small + slot must survive", look, LayeredLook.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow());
+        if (!r.passed()) return r;
+        JsonElement old = LayeredLook.CODEC.encodeStart(JsonOps.INSTANCE, new LayeredLook(List.of(new ItemLayer("a:b", 1)))).getOrThrow();
+        TestResult r2 = assertTrue("large layers must not write small/slot", !old.toString().contains("small") && !old.toString().contains("slot"));
+        if (!r2.passed()) return r2;
+        JsonElement legacy = com.google.gson.JsonParser.parseString("[{\"symbol\":\"a:b\",\"tint\":-1}]");
+        LayeredLook parsed = LayeredLook.CODEC.parse(JsonOps.INSTANCE, legacy).getOrThrow();
+        return assertTrue("old JSON reads as large", !parsed.layers().get(0).small());
+    }
+
+    private TestResult itemLayer() {
+        ItemLayer item = ItemLayer.ofItem("minecraft:diamond").withSmall(true).withSlot(2);
+        LayeredLook look = new LayeredLook(List.of(new ItemLayer("a:b", 0xFF112233), item));
+        JsonElement json = LayeredLook.CODEC.encodeStart(JsonOps.INSTANCE, look).getOrThrow();
+        TestResult r = assertEquals("item layer must survive", look, LayeredLook.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow());
+        if (!r.passed()) return r;
+        r = assertTrue("symbol layers must not write item", !json.getAsJsonArray().get(0).toString().contains("item"));
+        if (!r.passed()) return r;
+        JsonElement hand = com.google.gson.JsonParser.parseString("[{\"item\":\"minecraft:diamond\"}]");
+        LayeredLook parsed = LayeredLook.CODEC.parse(JsonOps.INSTANCE, hand).getOrThrow();
+        return assertEquals("hand written item layer", "minecraft:diamond", parsed.layers().get(0).item());
+    }
+
+    private TestResult moveSlot() {
+        int center = ItemLayer.SLOT_CENTER;
+        TestResult r = assertEquals("top-left from bottom-right ends in the center", center, ItemLayer.moveSlot(8, -1, -1));
+        if (!r.passed()) return r;
+        r = assertEquals("top-left from top-center moves one left", 0, ItemLayer.moveSlot(1, -1, -1));
+        if (!r.passed()) return r;
+        r = assertEquals("top-left stays", 0, ItemLayer.moveSlot(0, -1, -1));
+        if (!r.passed()) return r;
+        return assertEquals("center button", center, ItemLayer.moveSlot(6, 0, 0));
+    }
+}

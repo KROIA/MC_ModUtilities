@@ -1,0 +1,275 @@
+package net.kroia.modutilities.layered.client;
+
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.kroia.modutilities.layered.ItemLayer;
+import net.kroia.modutilities.layered.LayeredLook;
+import net.kroia.modutilities.layered.LayeredLookRegistry;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.Sheets;
+import net.minecraft.client.renderer.texture.SpriteContents;
+import net.minecraft.client.renderer.texture.TextureAtlas;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemDisplayContext;
+import net.minecraft.world.item.ItemStack;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.WeakHashMap;
+import java.util.function.Function;
+
+/**
+ * The one shared renderer for items with a {@link LayeredLook}. The loader hooks (Fabric
+ * {@code BuiltinItemRendererRegistry}, NeoForge {@code IClientItemExtensions}) call
+ * {@link #render} for every item registered through {@link LayeredLookRegistry#registerBase}.
+ *
+ * <p>Drawn in order: the card sprite of the base item (front + back quad plus per-pixel edge extrusion, like a
+ * vanilla flat item, 1/16 thick, centered), then each layer as a tinted front/back decal (game items: front only) at the
+ * canvas of the card (see {@link #canvas}). Generalizes BankSystem's two-layer share renderer to N layers.
+ */
+public final class LayeredItemRenderer {
+    private LayeredItemRenderer() {}
+
+    private static final float Z_BACK = 7.5f / 16.0f;
+    private static final float Z_FRONT = 8.5f / 16.0f;
+    /** Decal lift per layer off the card face, avoids z-fighting. */
+    private static final float DECAL_EPS = 0.002f;
+    /** Z thickness of a flat or unrotated block item layer; small so that later layers always sit in front of it. */
+    private static final float ITEM_DEPTH = 0.01f;
+    /** Per-sprite canvas box, see {@link #canvas}. */
+    private static final Map<TextureAtlasSprite, float[]> CANVAS = new WeakHashMap<>();
+
+    /** Per-sprite card geometry; weak keys so a resource reload (new sprite instances) frees stale entries. */
+    private static final Map<TextureAtlasSprite, List<Quad>> CARD_GEOMETRY = new WeakHashMap<>();
+
+    /** One quad: 4x xyz positions, 4x uv in sprite-local 0..1 space, one normal. */
+    private record Quad(float[] pos, float[] uv, float nx, float ny, float nz) {}
+
+    /**
+     * Loader entry point. The pose already holds the display transform and the vanilla {@code translate(-0.5)},
+     * geometry lives in [0..1] model space.
+     *
+     * @param stack   the stack to draw; items not registered as base are ignored
+     * @param ctx     display context (unused, all contexts look the same)
+     * @param pose    pose stack
+     * @param buffers buffer source
+     * @param light   packed light
+     * @param overlay packed overlay
+     */
+    public static void render(ItemStack stack, ItemDisplayContext ctx, PoseStack pose,
+                              MultiBufferSource buffers, int light, int overlay) {
+        LayeredLookRegistry.BaseItem base = LayeredLookRegistry.getBase(stack.getItem());
+        if (base == null) return;
+        Function<ResourceLocation, TextureAtlasSprite> atlas =
+                Minecraft.getInstance().getTextureAtlas(TextureAtlas.LOCATION_BLOCKS);
+        VertexConsumer vc = buffers.getBuffer(Sheets.cutoutBlockSheet());
+        PoseStack.Pose p = pose.last();
+
+        TextureAtlasSprite card = atlas.apply(base.cardSprite());
+        for (Quad q : CARD_GEOMETRY.computeIfAbsent(card, LayeredItemRenderer::buildCardGeometry)) {
+            emit(vc, p, q, card, 0xFFFFFFFF, light, overlay);
+        }
+
+        List<ItemLayer> layers = LayeredLookRegistry.getLook(stack).layers();
+        float[] cv = canvas(card);
+        float cx0 = cv[0], cx1 = cv[2], cyTop = 1f - cv[1], cyBot = 1f - cv[3]; // model space, y up
+        float cw = cx1 - cx0, ch = cyTop - cyBot;
+        float zCursor = Z_FRONT; // layers stack in z: each starts in front of everything the previous ones occupy
+        for (int i = 0; i < layers.size(); i++) {
+            ItemLayer layer = layers.get(i);
+            Item gameItem = layer.itemOrNull();
+            LayeredLookRegistry.Symbol sym = gameItem == null ? LayeredLookRegistry.getSymbol(layer.symbol()) : null;
+            if (gameItem == null && sym == null) continue; // empty or unknown: draw nothing
+            // area of the layer inside the canvas: whole box, or one of 9 positions of a half size box
+            float aw = cw, ah = ch, ax = cx0, ayBot = cyBot;
+            if (layer.small()) {
+                aw = cw / 2f; ah = ch / 2f;
+                ax += (layer.slot() % 3) * aw / 2f;
+                ayBot += (2 - layer.slot() / 3) * ah / 2f;
+            }
+            float eps = (i + 1) * DECAL_EPS;
+            zCursor += DECAL_EPS;
+            if (gameItem != null) {
+                zCursor += renderItemLayer(gameItem, layer, pose, buffers, light, overlay, ax + aw / 2f, ayBot + ah / 2f,
+                        Math.min(aw, ah), zCursor);
+                continue;
+            }
+            float x0 = ax, x1 = ax + aw, y0 = ayBot, y1 = ayBot + ah;
+            float zf = zCursor, zb = Z_BACK - eps;
+            int tint = layer.tint() | 0xFF000000; // cutout shader: force opaque
+            TextureAtlasSprite sprite = atlas.apply(sym.sprite());
+            emit(vc, p, new Quad(new float[]{x0, y0, zf, x1, y0, zf, x1, y1, zf, x0, y1, zf},
+                    new float[]{0, 1, 1, 1, 1, 0, 0, 0}, 0, 0, 1), sprite, tint, light, overlay);
+            emit(vc, p, new Quad(new float[]{x0, y0, zb, x0, y1, zb, x1, y1, zb, x1, y0, zb},
+                    new float[]{0, 1, 0, 0, 1, 0, 1, 1}, 0, 0, -1), sprite, tint, light, overlay);
+        }
+    }
+
+    /**
+     * Draws a game item once, front side only, centered at (cx, cy) (model space) with edge length {@code size}.
+     * Block items (3D GUI models) get their GUI display transform cancelled so they face forward and are squashed
+     * flat in z; flat items keep the plain GUI look. A block layer with a rotation ({@link ItemLayer#isRotated}) is
+     * instead drawn with its full depth, rotated around its center by rx/ry/rz and scaled so that its projection
+     * fits the area exactly (it never leaves the area, front side only).
+     *
+     * @param zBase model-space z where the layer's back may start (everything below belongs to earlier layers)
+     * @return the z depth the layer occupies, so the next layer starts behind it in depth order
+     */
+    private static float renderItemLayer(Item item, ItemLayer layer, PoseStack pose, MultiBufferSource buffers, int light, int overlay,
+                                        float cx, float cy, float size, float zBase) {
+        ItemStack s = new ItemStack(item);
+        net.minecraft.client.renderer.entity.ItemRenderer ir = Minecraft.getInstance().getItemRenderer();
+        net.minecraft.client.resources.model.BakedModel model = ir.getModel(s, Minecraft.getInstance().level, null, 0);
+        boolean block = model.isGui3d();
+        boolean rotated = block && layer.isRotated();
+        float depth;
+        pose.pushPose();
+        if (rotated) {
+            org.joml.Quaternionf q = new org.joml.Quaternionf().rotationXYZ((float) Math.toRadians(layer.rx()),
+                    (float) Math.toRadians(layer.ry()), (float) Math.toRadians(layer.rz()));
+            org.joml.Matrix3f m = new org.joml.Matrix3f().rotation(q);
+            // extent of the unit cube along each axis after the rotation = sum of |row| (cube spans -0.5..0.5)
+            float ex = Math.abs(m.m00) + Math.abs(m.m10) + Math.abs(m.m20);
+            float ey = Math.abs(m.m01) + Math.abs(m.m11) + Math.abs(m.m21);
+            float ez = Math.abs(m.m02) + Math.abs(m.m12) + Math.abs(m.m22);
+            float k = size / Math.max(ex, ey);
+            depth = k * ez;
+            pose.translate(cx, cy, zBase + depth / 2f); // rests on the previous layer, whole depth in front of it
+            pose.scale(k, k, k);
+            pose.mulPose(q);
+        } else {
+            float zScale = ITEM_DEPTH; // flat slab: front face only is visible anyway
+            depth = zScale;
+            pose.translate(cx, cy, zBase + zScale / 2f); // back of the item rests on the previous layer
+            pose.scale(size, size, zScale);
+        }
+        if (block) { // cancel the GUI transform (iso rotation, scale, offset) so the front face looks at the viewer
+            net.minecraft.client.renderer.block.model.ItemTransform t = model.getTransforms().gui;
+            pose.scale(1f / t.scale.x(), 1f / t.scale.y(), 1f / t.scale.z());
+            pose.mulPose(new org.joml.Quaternionf().rotationXYZ(t.rotation.x() * ((float) Math.PI / 180f),
+                    t.rotation.y() * ((float) Math.PI / 180f), t.rotation.z() * ((float) Math.PI / 180f)).conjugate());
+            pose.translate(-t.translation.x(), -t.translation.y(), -t.translation.z());
+        }
+        ir.renderStatic(s, ItemDisplayContext.GUI, light, overlay, pose, buffers, Minecraft.getInstance().level, 0);
+        pose.popPose();
+        return depth;
+    }
+
+    /**
+     * @param item a game item
+     * @return true if the item has a 3D GUI model (blocks), i.e. its layer can be rotated. Client only.
+     */
+    public static boolean isGui3d(Item item) {
+        Minecraft mc = Minecraft.getInstance();
+        return mc.getItemRenderer().getModel(new ItemStack(item), mc.level, null, 0).isGui3d();
+    }
+
+    /**
+     * The canvas of a base item: bounding box of the non-transparent pixels of its card texture, computed once per
+     * sprite. Resolution independent (16, 32, ... px give the same fractions). Client only.
+     *
+     * @param base the registered base item
+     * @return {@code {left, top, right, bottom}} as fractions 0..1 of the item's 16 GUI units, y from the top;
+     *         the full square if the texture is empty
+     */
+    public static float[] canvas(LayeredLookRegistry.BaseItem base) {
+        Function<ResourceLocation, TextureAtlasSprite> atlas =
+                Minecraft.getInstance().getTextureAtlas(TextureAtlas.LOCATION_BLOCKS);
+        return canvas(atlas.apply(base.cardSprite()));
+    }
+
+    private static float[] canvas(TextureAtlasSprite sprite) {
+        return CANVAS.computeIfAbsent(sprite, sp -> {
+            float[] full = {0, 0, 1, 1};
+            try {
+                SpriteContents c = sp.contents();
+                int w = c.width(), h = c.height(), minX = w, minY = h, maxX = -1, maxY = -1;
+                for (int y = 0; y < h; y++)
+                    for (int x = 0; x < w; x++)
+                        if (!c.isTransparent(0, x, y)) {
+                            minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+                            minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+                        }
+                if (maxX < 0) return full;
+                return new float[]{(float) minX / w, (float) minY / h, (float) (maxX + 1) / w, (float) (maxY + 1) / h};
+            } catch (RuntimeException e) { // unreadable texture: whole item
+                return full;
+            }
+        });
+    }
+
+    private static void emit(VertexConsumer vc, PoseStack.Pose pose, Quad q, TextureAtlasSprite sprite,
+                             int argb, int light, int overlay) {
+        int r = (argb >> 16) & 0xFF, g = (argb >> 8) & 0xFF, b = argb & 0xFF;
+        for (int i = 0; i < 4; i++) {
+            vc.addVertex(pose, q.pos[3 * i], q.pos[3 * i + 1], q.pos[3 * i + 2])
+                    .setColor(r, g, b, 0xFF)
+                    .setUv(sprite.getU(q.uv[2 * i]), sprite.getV(q.uv[2 * i + 1]))
+                    .setOverlay(overlay)
+                    .setLight(light)
+                    .setNormal(pose, q.nx, q.ny, q.nz);
+        }
+    }
+
+    /** Front/back faces plus an edge quad wherever an opaque pixel borders a transparent one (runs merged). */
+    private static List<Quad> buildCardGeometry(TextureAtlasSprite sprite) {
+        SpriteContents contents = sprite.contents();
+        int w = contents.width(), h = contents.height();
+        boolean[][] op = new boolean[h][w];
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+                op[y][x] = !contents.isTransparent(0, x, y);
+        List<Quad> quads = new ArrayList<>();
+        quads.add(new Quad(new float[]{0, 0, Z_FRONT, 1, 0, Z_FRONT, 1, 1, Z_FRONT, 0, 1, Z_FRONT},
+                new float[]{0, 1, 1, 1, 1, 0, 0, 0}, 0, 0, 1));
+        quads.add(new Quad(new float[]{0, 0, Z_BACK, 0, 1, Z_BACK, 1, 1, Z_BACK, 1, 0, Z_BACK},
+                new float[]{0, 1, 0, 0, 1, 0, 1, 1}, 0, 0, -1));
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; ) { // top edges (+y)
+                if (op[y][x] && (y == 0 || !op[y - 1][x])) {
+                    int x0 = x;
+                    while (x < w && op[y][x] && (y == 0 || !op[y - 1][x])) x++;
+                    float ym = 1f - (float) y / h, xs0 = (float) x0 / w, xs1 = (float) x / w, v = (y + 0.5f) / h;
+                    quads.add(new Quad(new float[]{xs0, ym, Z_FRONT, xs1, ym, Z_FRONT, xs1, ym, Z_BACK, xs0, ym, Z_BACK},
+                            new float[]{xs0, v, xs1, v, xs1, v, xs0, v}, 0, 1, 0));
+                } else x++;
+            }
+            for (int x = 0; x < w; ) { // bottom edges (-y)
+                if (op[y][x] && (y == h - 1 || !op[y + 1][x])) {
+                    int x0 = x;
+                    while (x < w && op[y][x] && (y == h - 1 || !op[y + 1][x])) x++;
+                    float ym = 1f - (float) (y + 1) / h, xs0 = (float) x0 / w, xs1 = (float) x / w, v = (y + 0.5f) / h;
+                    quads.add(new Quad(new float[]{xs0, ym, Z_BACK, xs1, ym, Z_BACK, xs1, ym, Z_FRONT, xs0, ym, Z_FRONT},
+                            new float[]{xs0, v, xs1, v, xs1, v, xs0, v}, 0, -1, 0));
+                } else x++;
+            }
+        }
+        for (int x = 0; x < w; x++) {
+            for (int y = 0; y < h; ) { // left edges (-x)
+                if (op[y][x] && (x == 0 || !op[y][x - 1])) {
+                    int y0 = y;
+                    while (y < h && op[y][x] && (x == 0 || !op[y][x - 1])) y++;
+                    float xm = (float) x / w, yLo = 1f - (float) y / h, yHi = 1f - (float) y0 / h;
+                    float u = (x + 0.5f) / w, vLo = (float) y / h, vHi = (float) y0 / h;
+                    quads.add(new Quad(new float[]{xm, yLo, Z_BACK, xm, yLo, Z_FRONT, xm, yHi, Z_FRONT, xm, yHi, Z_BACK},
+                            new float[]{u, vLo, u, vLo, u, vHi, u, vHi}, -1, 0, 0));
+                } else y++;
+            }
+            for (int y = 0; y < h; ) { // right edges (+x)
+                if (op[y][x] && (x == w - 1 || !op[y][x + 1])) {
+                    int y0 = y;
+                    while (y < h && op[y][x] && (x == w - 1 || !op[y][x + 1])) y++;
+                    float xm = (float) (x + 1) / w, yLo = 1f - (float) y / h, yHi = 1f - (float) y0 / h;
+                    float u = (x + 0.5f) / w, vLo = (float) y / h, vHi = (float) y0 / h;
+                    quads.add(new Quad(new float[]{xm, yLo, Z_BACK, xm, yHi, Z_BACK, xm, yHi, Z_FRONT, xm, yLo, Z_FRONT},
+                            new float[]{u, vLo, u, vHi, u, vHi, u, vLo}, 1, 0, 0));
+                } else y++;
+            }
+        }
+        return quads;
+    }
+}
