@@ -1229,8 +1229,9 @@ public abstract class GuiElement {
             return false;
         isOverParent &= isMouseOver();
         boolean consumed = false;
-        for(GuiElement child : childs)
+        for(GuiElement child : List.copyOf(childs))
         {
+            if(child.parent != this) continue; // detached by an earlier callback (MU-195)
             if(child.mouseClickedInternal(button, isOverParent && !consumed)) {
                 consumed = true;
             }
@@ -1246,8 +1247,9 @@ public abstract class GuiElement {
             return false;
         isOverParent &= isMouseOver();
         boolean consumed = false;
-        for(GuiElement child : childs)
+        for(GuiElement child : List.copyOf(childs))
         {
+            if(child.parent != this) continue; // detached by an earlier callback (MU-195)
             if(child.mouseReleasedInternal(button, isOverParent && !consumed))
                 consumed = true;
         }
@@ -1262,8 +1264,9 @@ public abstract class GuiElement {
     {
         if(!isEnabled || !isInteractive)
             return false;
-        for(GuiElement child : childs)
+        for(GuiElement child : List.copyOf(childs))
         {
+            if(child.parent != this) continue; // detached by an earlier callback (MU-195)
             if(child.mouseDraggedInternal(button, deltaX, deltaY))
                 return true;
         }
@@ -1275,8 +1278,9 @@ public abstract class GuiElement {
             return false;
         isOverParent &= isMouseOver();
         boolean consumed = false;
-        for(GuiElement child : childs)
+        for(GuiElement child : List.copyOf(childs))
         {
+            if(child.parent != this) continue; // detached by an earlier callback (MU-195)
             if(child.mouseScrolledInternal(delta, isOverParent && !consumed))
                 consumed = true;
         }
@@ -1289,8 +1293,9 @@ public abstract class GuiElement {
     {
         if(!isEnabled || !isInteractive)
             return false;
-        for(GuiElement child : childs)
+        for(GuiElement child : List.copyOf(childs))
         {
+            if(child.parent != this) continue; // detached by an earlier callback (MU-195)
             if(child.keyPressedInternal(keyCode, scanCode, modifiers))
                 return true;
         }
@@ -1300,8 +1305,9 @@ public abstract class GuiElement {
     {
         if(!isEnabled || !isInteractive)
             return false;
-        for(GuiElement child : childs)
+        for(GuiElement child : List.copyOf(childs))
         {
+            if(child.parent != this) continue; // detached by an earlier callback (MU-195)
             if(child.isEnabled() && child.charTypedInternal(codePoint, modifiers))
                 return true;
         }

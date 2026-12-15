@@ -87,6 +87,7 @@ public class GuiLogicTests extends TestSuite {
         addTest("GuiElement_setOutlineThickness_setsValue", this::testGuiElementSetOutlineThicknessSetsValue);
 
         // Issue #6 regression: isKeyPressed on detached element should not NPE
+        addTest("gui_click_callback_rebuilds_children_no_cme", this::testClickCallbackRebuildsChildren);
         addTest("gui_isKeyPressed_detached_no_npe", this::testIsKeyPressedDetachedNoNpe);
 
         // Issue #7 regression: slider zero-track denominator should not crash
@@ -598,6 +599,36 @@ public class GuiLogicTests extends TestSuite {
             return fail("N15 regression: setChecked(false) incorrectly fired onChecked callback");
 
         return pass("setChecked fires onChecked/onUnchecked correctly");
+    }
+
+    // MU-195: a click callback that rebuilds the parent's children must not throw ConcurrentModificationException
+    private TestResult testClickCallbackRebuildsChildren() {
+        GuiElement parent = new EmptyButton(0, 0, 100, 100);
+        AtomicInteger staleClicks = new AtomicInteger();
+        GuiElement rebuilder = new EmptyButton(0, 0, 10, 10) {
+            @Override
+            protected void mouseClicked(int button) {
+                parent.removeChilds();
+                parent.addChild(new EmptyButton(0, 0, 10, 10));
+            }
+        };
+        GuiElement stale = new EmptyButton(0, 0, 10, 10) {
+            @Override
+            protected void mouseClicked(int button) {
+                staleClicks.incrementAndGet();
+            }
+        };
+        parent.addChild(rebuilder);
+        parent.addChild(stale);
+        try {
+            parent.mouseClickedInternal(0, true);
+            parent.mouseReleasedInternal(0, true);
+        } catch (java.util.ConcurrentModificationException e) {
+            return fail("click callback rebuilding children threw " + e);
+        }
+        TestResult r = assertEquals("one new child after rebuild", 1, parent.getChilds().size());
+        if (!r.passed()) return r;
+        return assertEquals("detached sibling gets no click", 0, staleClicks.get());
     }
 
     // ========================================================================
