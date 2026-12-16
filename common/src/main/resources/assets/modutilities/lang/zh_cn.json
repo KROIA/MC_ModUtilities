@@ -28,5 +28,7 @@
   "gui.modutilities.layered.rot_plus.tooltip": "绕此轴将3D物品旋转15度。",
   "gui.modutilities.layered.rot_minus.tooltip": "绕此轴将3D物品旋转-15度。",
   "gui.modutilities.layered.rot_reset": "重置",
-  "gui.modutilities.layered.rot_reset.tooltip": "重置旋转(正面平面视角)。"
+  "gui.modutilities.layered.rot_reset.tooltip": "重置旋转(正面平面视角)。",
+  "gui.modutilities.layered.card_tint": "卡片颜色",
+  "gui.modutilities.layered.card_tint.tooltip": "图层后方卡片的颜色。"
 }

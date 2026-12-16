@@ -4,6 +4,7 @@ import com.google.gson.JsonElement;
 import com.mojang.serialization.JsonOps;
 import net.kroia.modutilities.layered.ItemLayer;
 import net.kroia.modutilities.layered.LayeredLook;
+import net.kroia.modutilities.layered.LayeredLookRegistry;
 import net.kroia.modutilities.testing.categories.ModUtilitiesTestCategories;
 import net.kroia.testkit.TestCategory;
 import net.kroia.testkit.TestResult;
@@ -32,6 +33,62 @@ public class LayeredLookTests extends TestSuite {
         addTest("layered_item_layer_roundtrip_and_legacy", this::itemLayer);
         addTest("layered_layer_rotation_roundtrip_wrap_and_omitted_at_zero", this::rotation);
         addTest("layered_layer_move_slot_clamps_per_axis", this::moveSlot);
+        addTest("layered_look_card_tint_codec_white_stays_list", this::cardTintCodec);
+        addTest("layered_look_card_tint_stream_roundtrip", this::cardTintStream);
+        addTest("layered_registry_dynamic_symbols_register_unregister", this::dynamicSymbols);
+    }
+
+    private TestResult cardTintCodec() {
+        List<ItemLayer> layers = List.of(new ItemLayer("banksystem:leaf", 0xFF112233));
+        JsonElement white = LayeredLook.CODEC.encodeStart(JsonOps.INSTANCE, new LayeredLook(layers)).getOrThrow();
+        TestResult r = assertTrue("white card is written as the plain list", white.isJsonArray());
+        if (!r.passed()) return r;
+        LayeredLook tinted = new LayeredLook(layers, 0xFF336699);
+        JsonElement obj = LayeredLook.CODEC.encodeStart(JsonOps.INSTANCE, tinted).getOrThrow();
+        r = assertTrue("tinted card is written as an object", obj.isJsonObject());
+        if (!r.passed()) return r;
+        r = assertEquals("tinted look must survive", tinted, LayeredLook.CODEC.parse(JsonOps.INSTANCE, obj).getOrThrow());
+        if (!r.passed()) return r;
+        LayeredLook old = LayeredLook.CODEC.parse(JsonOps.INSTANCE, white).getOrThrow();
+        r = assertEquals("old list reads as white card", LayeredLook.WHITE, old.cardTint());
+        if (!r.passed()) return r;
+        JsonElement noTint = com.google.gson.JsonParser.parseString("{\"layers\":[]}");
+        r = assertEquals("object without card_tint is white", LayeredLook.WHITE,
+                LayeredLook.CODEC.parse(JsonOps.INSTANCE, noTint).getOrThrow().cardTint());
+        if (!r.passed()) return r;
+        return assertEquals("alpha is forced opaque", 0xFF336699, new LayeredLook(layers, 0x00336699).cardTint());
+    }
+
+    private TestResult cardTintStream() {
+        net.minecraft.network.RegistryFriendlyByteBuf buf = new net.minecraft.network.RegistryFriendlyByteBuf(
+                io.netty.buffer.Unpooled.buffer(), net.minecraft.core.RegistryAccess.EMPTY);
+        LayeredLook look = new LayeredLook(List.of(new ItemLayer("a:b", 0xFF112233)), 0xFF336699);
+        LayeredLook.STREAM_CODEC.encode(buf, look);
+        return assertEquals("stream codec keeps the card tint", look, LayeredLook.STREAM_CODEC.decode(buf));
+    }
+
+    private TestResult dynamicSymbols() {
+        net.minecraft.resources.ResourceLocation tex = net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("mutest", "dyn/a");
+        LayeredLookRegistry.registerDynamicSymbol("mutest:a", tex);
+        LayeredLookRegistry.registerDynamicSymbol("mutest:b", tex);
+        try {
+            LayeredLookRegistry.Symbol s = LayeredLookRegistry.getSymbol("mutest:a");
+            TestResult r = assertTrue("dynamic symbol has no sprite", s != null && s.isDynamic() && s.texture().equals(tex));
+            if (!r.passed()) return r;
+            r = assertEquals("symbols(namespaces) and allSymbols see it", 2,
+                    LayeredLookRegistry.symbols(List.of("mutest", "nothing")).size());
+            if (!r.passed()) return r;
+            r = assertTrue("allSymbols contains it", LayeredLookRegistry.allSymbols().contains(s));
+            if (!r.passed()) return r;
+            LayeredLookRegistry.unregisterSymbol("mutest:a");
+            r = assertTrue("unregisterSymbol removes it", LayeredLookRegistry.getSymbol("mutest:a") == null
+                    && LayeredLookRegistry.getSymbol("mutest:b") != null);
+            if (!r.passed()) return r;
+            LayeredLookRegistry.unregisterSymbols("mutest");
+            return assertTrue("unregisterSymbols(namespace) removes the rest", LayeredLookRegistry.symbols("mutest").isEmpty());
+        } finally {
+            LayeredLookRegistry.unregisterSymbols("mutest");
+        }
     }
 
     private TestResult rotation() {

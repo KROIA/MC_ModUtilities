@@ -33,8 +33,20 @@ public class LayeredLookEditorScreen extends GuiScreen {
     public LayeredLookEditorScreen(Screen parent, Item baseItem, LayeredLook initial,
                                    List<LayeredLookRegistry.Symbol> symbols,
                                    @Nullable LayeredLookEditor.ExtraTab extra, Consumer<LayeredLook> onOk) {
+        this(parent, baseItem, initial, symbols, extra, false, onOk);
+    }
+
+    /**
+     * Opens the icon editor, optionally with the card colour strip.
+     *
+     * @param showCardTint true to let the user edit the card colour of the look
+     * @see #LayeredLookEditorScreen(Screen, Item, LayeredLook, List, LayeredLookEditor.ExtraTab, Consumer)
+     */
+    public LayeredLookEditorScreen(Screen parent, Item baseItem, LayeredLook initial,
+                                   List<LayeredLookRegistry.Symbol> symbols,
+                                   @Nullable LayeredLookEditor.ExtraTab extra, boolean showCardTint, Consumer<LayeredLook> onOk) {
         super(Component.translatable("gui.modutilities.layered.title"), parent); // parent: ESC returns to the opener
-        editor = new LayeredLookEditor(baseItem, initial, symbols, extra,
+        editor = new LayeredLookEditor(baseItem, initial, symbols, extra, showCardTint,
                 look -> { onOk.accept(look); ClientCompat.setScreen(parent); },
                 () -> ClientCompat.setScreen(parent));
         addElement(editor);

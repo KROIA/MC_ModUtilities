@@ -35,5 +35,7 @@
   "gui.modutilities.layered.rot_plus.tooltip": "Rotate the 3D item around this axis by 15 degrees.",
   "gui.modutilities.layered.rot_minus.tooltip": "Rotate the 3D item around this axis by -15 degrees.",
   "gui.modutilities.layered.rot_reset": "Reset",
-  "gui.modutilities.layered.rot_reset.tooltip": "Reset the rotation (front-facing flat look)."
+  "gui.modutilities.layered.rot_reset.tooltip": "Reset the rotation (front-facing flat look).",
+  "gui.modutilities.layered.card_tint": "Card colour",
+  "gui.modutilities.layered.card_tint.tooltip": "Colour of the card behind the layers."
 }

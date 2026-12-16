@@ -7,6 +7,7 @@ import net.kroia.modutilities.layered.LayeredLook;
 import net.kroia.modutilities.layered.LayeredLookRegistry;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.Sheets;
 import net.minecraft.client.renderer.texture.SpriteContents;
 import net.minecraft.client.renderer.texture.TextureAtlas;
@@ -15,6 +16,8 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
+
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -69,12 +72,15 @@ public final class LayeredItemRenderer {
         VertexConsumer vc = buffers.getBuffer(Sheets.cutoutBlockSheet());
         PoseStack.Pose p = pose.last();
 
-        TextureAtlasSprite card = atlas.apply(base.cardSprite());
+        LayeredLook look = LayeredLookRegistry.resolveLook(stack);
+        ResourceLocation cardLoc = base.cardSpriteResolver() == null ? null : base.cardSpriteResolver().apply(stack);
+        TextureAtlasSprite card = atlas.apply(cardLoc != null ? cardLoc : base.cardSprite());
+        int cardTint = look.cardTint() | 0xFF000000;
         for (Quad q : CARD_GEOMETRY.computeIfAbsent(card, LayeredItemRenderer::buildCardGeometry)) {
-            emit(vc, p, q, card, 0xFFFFFFFF, light, overlay);
+            emit(vc, p, q, card, cardTint, light, overlay);
         }
 
-        List<ItemLayer> layers = LayeredLookRegistry.getLook(stack).layers();
+        List<ItemLayer> layers = look.layers();
         float[] cv = canvas(card);
         float cx0 = cv[0], cx1 = cv[2], cyTop = 1f - cv[1], cyBot = 1f - cv[3]; // model space, y up
         float cw = cx1 - cx0, ch = cyTop - cyBot;
@@ -101,10 +107,18 @@ public final class LayeredItemRenderer {
             float x0 = ax, x1 = ax + aw, y0 = ayBot, y1 = ayBot + ah;
             float zf = zCursor, zb = Z_BACK - eps;
             int tint = layer.tint() | 0xFF000000; // cutout shader: force opaque
-            TextureAtlasSprite sprite = atlas.apply(sym.sprite());
-            emit(vc, p, new Quad(new float[]{x0, y0, zf, x1, y0, zf, x1, y1, zf, x0, y1, zf},
+            TextureAtlasSprite sprite = null; // null = dynamic symbol, raw UV 0..1
+            VertexConsumer lv;
+            if (sym.isDynamic()) {
+                if (Minecraft.getInstance().getTextureManager().getTexture(sym.texture(), null) == null) continue; // not registered yet
+                lv = buffers.getBuffer(RenderType.entityCutoutNoCull(sym.texture()));
+            } else {
+                sprite = atlas.apply(sym.sprite());
+                lv = buffers.getBuffer(Sheets.cutoutBlockSheet()); // fetch again: a game item layer may have switched buffers
+            }
+            emit(lv, p, new Quad(new float[]{x0, y0, zf, x1, y0, zf, x1, y1, zf, x0, y1, zf},
                     new float[]{0, 1, 1, 1, 1, 0, 0, 0}, 0, 0, 1), sprite, tint, light, overlay);
-            emit(vc, p, new Quad(new float[]{x0, y0, zb, x0, y1, zb, x1, y1, zb, x1, y0, zb},
+            emit(lv, p, new Quad(new float[]{x0, y0, zb, x0, y1, zb, x1, y1, zb, x1, y0, zb},
                     new float[]{0, 1, 0, 0, 1, 0, 1, 1}, 0, 0, -1), sprite, tint, light, overlay);
         }
     }
@@ -202,13 +216,14 @@ public final class LayeredItemRenderer {
         });
     }
 
-    private static void emit(VertexConsumer vc, PoseStack.Pose pose, Quad q, TextureAtlasSprite sprite,
+    /** @param sprite atlas sprite the quad's 0..1 UVs are mapped into, or {@code null} for a standalone texture (raw UV) */
+    private static void emit(VertexConsumer vc, PoseStack.Pose pose, Quad q, @Nullable TextureAtlasSprite sprite,
                              int argb, int light, int overlay) {
         int r = (argb >> 16) & 0xFF, g = (argb >> 8) & 0xFF, b = argb & 0xFF;
         for (int i = 0; i < 4; i++) {
             vc.addVertex(pose, q.pos[3 * i], q.pos[3 * i + 1], q.pos[3 * i + 2])
                     .setColor(r, g, b, 0xFF)
-                    .setUv(sprite.getU(q.uv[2 * i]), sprite.getV(q.uv[2 * i + 1]))
+                    .setUv(sprite == null ? q.uv[2 * i] : sprite.getU(q.uv[2 * i]), sprite == null ? q.uv[2 * i + 1] : sprite.getV(q.uv[2 * i + 1]))
                     .setOverlay(overlay)
                     .setLight(light)
                     .setNormal(pose, q.nx, q.ny, q.nz);

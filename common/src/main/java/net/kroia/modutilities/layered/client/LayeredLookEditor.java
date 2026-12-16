@@ -41,6 +41,8 @@ public class LayeredLookEditor extends GuiElement {
     /** Height of the layer tab in pixels. */
     public static final int HEIGHT = 170;
     private static final int TAB_BAR = 20;
+    /** Extra height of the card colour strip, present only with {@code showCardTint}. */
+    private static final int CARD_ROW = 34;
 
     /** Caller supplied tab. @param title tab title @param content tab content, sized by the tab element */
     public record ExtraTab(String title, GuiElement content) {}
@@ -54,8 +56,11 @@ public class LayeredLookEditor extends GuiElement {
     private final List<ItemLayer> layers = new ArrayList<>();
     private int selected = 0;
     private final boolean hasExtra;
+    private final boolean showCardTint;
+    private int cardTint;
+    private TextBox cardHexBox;
 
-    private final Frame mainPanel = new Frame(0, 0, WIDTH, HEIGHT);
+    private final Frame mainPanel;
     private final Preview preview = new Preview();
     private final List<Cell> rows = new ArrayList<>();
     private final Button addButton, removeButton, upButton, downButton, okButton, cancelButton;
@@ -89,6 +94,26 @@ public class LayeredLookEditor extends GuiElement {
      */
     public LayeredLookEditor(Item baseItem, LayeredLook initial, List<Symbol> symbols, @Nullable ExtraTab extra,
                              Consumer<LayeredLook> onOk, Runnable onCancel) {
+        this(baseItem, initial, symbols, extra, false, onOk, onCancel);
+    }
+
+    /**
+     * Creates the editor, optionally with a card colour strip.
+     *
+     * @param baseItem     base item to preview; should be registered with {@link LayeredLookRegistry#registerBase}
+     * @param initial      look to start with (layers copied, card tint kept)
+     * @param symbols      symbols the user can choose from, e.g. {@link LayeredLookRegistry#symbols(java.util.Collection)}
+     * @param extra        optional extra tab, or {@code null}
+     * @param showCardTint true to let the user edit {@link LayeredLook#cardTint()} (adds {@link #CARD_ROW} px of height);
+     *                     false keeps the tint of {@code initial} unchanged
+     * @param onOk         called with the edited look when OK is pressed
+     * @param onCancel     called when Cancel is pressed
+     */
+    public LayeredLookEditor(Item baseItem, LayeredLook initial, List<Symbol> symbols, @Nullable ExtraTab extra,
+                             boolean showCardTint, Consumer<LayeredLook> onOk, Runnable onCancel) {
+        this.showCardTint = showCardTint;
+        this.cardTint = initial.cardTint();
+        mainPanel = new Frame(0, 0, WIDTH, HEIGHT + (showCardTint ? CARD_ROW : 0));
         this.baseItem = baseItem;
         this.symbols = symbols;
         this.hasExtra = extra != null;
@@ -151,6 +176,29 @@ public class LayeredLookEditor extends GuiElement {
         cancelButton = mkButton(Component.translatable("gui.modutilities.cancel").getString(), btnX + 96, 148, "cancel", onCancel);
         cancelButton.setSize(70, 18);
 
+        if (showCardTint) {
+            Cell label = new Cell(c -> c.drawText(Component.translatable("gui.modutilities.layered.card_tint").getString(), 0, 12, 0xFFFFFFFF),
+                    null, () -> tip("card_tint"));
+            label.setBounds(6, HEIGHT + 2, 62, 30);
+            mainPanel.addChild(label);
+            SwatchRow cardSwatches = new SwatchRow(PALETTE, this::pickCardTint);
+            cardSwatches.setBounds(70, HEIGHT + 2, 8 * 17 - 3, 30);
+            cardSwatches.setHoverTooltipSupplier(() -> tip("card_tint"));
+            mainPanel.addChild(cardSwatches);
+            cardHexBox = new TextBox(210, HEIGHT + 2, 56);
+            cardHexBox.setMaxChars(7);
+            cardHexBox.setMatchRegex("#?[0-9a-fA-F]{0,6}");
+            cardHexBox.setOnTextChanged(this::cardHexTyped);
+            cardHexBox.setHoverTooltipSupplier(() -> tip("card_tint"));
+            mainPanel.addChild(cardHexBox);
+            Cell cardPreview = new Cell(c -> {
+                c.drawRect(0, 0, c.getWidth(), c.getHeight(), 0xFF000000);
+                c.drawRect(1, 1, c.getWidth() - 2, c.getHeight() - 2, cardTint | 0xFF000000);
+            }, null, () -> tip("card_tint"));
+            cardPreview.setBounds(270, HEIGHT + 2, 15, 15);
+            mainPanel.addChild(cardPreview);
+        }
+
         // small variant: checkbox + 3x3 position buttons right of the preview
         for (int slot = 0; slot < 9; slot++) {
             final int dx = slot % 3 - 1, dy = slot / 3 - 1;
@@ -191,14 +239,14 @@ public class LayeredLookEditor extends GuiElement {
 
     /** @return the height this editor needs: {@link #HEIGHT}, plus the tab bar if an extra tab exists */
     public int getPreferredHeight() {
-        return HEIGHT + (hasExtra ? TAB_BAR : 0);
+        return HEIGHT + (showCardTint ? CARD_ROW : 0) + (hasExtra ? TAB_BAR : 0);
     }
 
     /** @return the look as currently edited (layers without a symbol are dropped) */
     public LayeredLook currentLook() {
         List<ItemLayer> out = new ArrayList<>();
         for (ItemLayer l : layers) if (!l.isEmpty()) out.add(l);
-        return new LayeredLook(out);
+        return new LayeredLook(out, cardTint);
     }
 
     // ---- editing actions ----
@@ -248,6 +296,18 @@ public class LayeredLookEditor extends GuiElement {
     private void pickTint(int argb) {
         layers.set(selected, layers.get(selected).withTint(argb | 0xFF000000));
         refresh();
+    }
+
+    private void pickCardTint(int argb) {
+        cardTint = argb | 0xFF000000;
+        refresh();
+    }
+
+    private void cardHexTyped(String text) {
+        String h = text.startsWith("#") ? text.substring(1) : text;
+        if (h.length() != 6) return;
+        cardTint = 0xFF000000 | Integer.parseInt(h, 16);
+        updatePreview();
     }
 
     private void hexTyped(String text) {
@@ -347,6 +407,7 @@ public class LayeredLookEditor extends GuiElement {
         boolean rot = rotatable(layers.get(selected));
         for (Cell c : rotCells) c.setEnabled(rot);
         hexBox.setText(String.format("#%06X", layers.get(selected).tint() & 0xFFFFFF));
+        if (cardHexBox != null) cardHexBox.setText(String.format("#%06X", cardTint & 0xFFFFFF));
         updatePreview();
     }
 
@@ -467,8 +528,26 @@ public class LayeredLookEditor extends GuiElement {
                 boolean hov = indexAt(getMouseX(), getMouseY()) == i;
                 int x = left() + c * CELL, y = TOP + r * CELL;
                 drawRect(x, y, CELL - 1, CELL - 1, sel ? 0xFF5577AA : (hov ? 0xFF666666 : 0xFF333333));
-                drawTexture(s.texture(), x + 2, y + 2, 0, 0, 16, 16, 16, 16);
+                int tw = s.isDynamic() ? textureSize(s.texture()) : 16;
+                if (tw == 16) {
+                    drawTexture(s.texture(), x + 2, y + 2, 0, 0, 16, 16, 16, 16);
+                } else { // dynamic texture of another size: scale it into the 16 px cell
+                    var g = getGraphics();
+                    g.pushPose();
+                    g.translate(x + 2, y + 2, 0);
+                    g.scale(16f / tw, 16f / tw, 1);
+                    drawTexture(s.texture(), 0, 0, 0, 0, tw, tw, tw, tw);
+                    g.popPose();
+                }
             }
+        }
+        /** Edge length of a registered dynamic texture; 16 while it is missing or not a DynamicTexture. */
+        private static int textureSize(net.minecraft.resources.ResourceLocation loc) {
+            var tex = Minecraft.getInstance().getTextureManager().getTexture(loc);
+            if (tex instanceof net.minecraft.client.renderer.texture.DynamicTexture dt && dt.getPixels() != null) {
+                return Math.max(1, dt.getPixels().getWidth());
+            }
+            return 16;
         }
         @Override protected boolean mouseClickedOverElement(int button) {
             int i = indexAt(getMouseX(), getMouseY());

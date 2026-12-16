@@ -27,5 +27,7 @@
   "gui.modutilities.layered.rot_plus.tooltip": "Das 3D-Item um diese Achse um 15 Grad drehen.",
   "gui.modutilities.layered.rot_minus.tooltip": "Das 3D-Item um diese Achse um -15 Grad drehen.",
   "gui.modutilities.layered.rot_reset": "Zurücksetzen",
-  "gui.modutilities.layered.rot_reset.tooltip": "Drehung zurücksetzen (flache Frontansicht)."
+  "gui.modutilities.layered.rot_reset.tooltip": "Drehung zurücksetzen (flache Frontansicht).",
+  "gui.modutilities.layered.card_tint": "Kartefarb",
+  "gui.modutilities.layered.card_tint.tooltip": "Farb vo de Charte hinter de Ebene."
 }

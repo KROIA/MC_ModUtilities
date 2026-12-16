@@ -9,11 +9,15 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
+import org.jetbrains.annotations.Nullable;
+
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
@@ -59,17 +63,33 @@ public final class LayeredLookRegistry {
      * @param cardSprite blocks-atlas sprite of the card (e.g. {@code mymod:item/blank_card}); transparent texels
      *                   become the item's silhouette
      * @param slots      per-layer placement, at least {@link LayeredLook#MAX_LAYERS} entries
+     * @param lookResolver       optional per-stack look (see {@link #resolveLook}); called every frame on the render
+     *                           thread, so it must be cheap and non-blocking; a {@code null} result draws the plain card
+     * @param cardSpriteResolver optional per-stack card sprite; same threading rules; {@code null} result uses {@code cardSprite}
      */
-    public record BaseItem(Supplier<? extends Item> item, ResourceLocation cardSprite, List<LayerSlot> slots) {}
+    public record BaseItem(Supplier<? extends Item> item, ResourceLocation cardSprite, List<LayerSlot> slots,
+                           @Nullable Function<ItemStack, LayeredLook> lookResolver,
+                           @Nullable Function<ItemStack, ResourceLocation> cardSpriteResolver) {
+        /** Base item without resolvers (look comes from the stack component). */
+        public BaseItem(Supplier<? extends Item> item, ResourceLocation cardSprite, List<LayerSlot> slots) {
+            this(item, cardSprite, slots, null, null);
+        }
+    }
 
     /**
      * A selectable symbol.
      *
      * @param id      layer symbol id (what {@link ItemLayer#symbol()} stores), {@code namespace:name}
      * @param sprite  blocks-atlas sprite used by the item renderer ({@code namespace:item/<folder>/<name>})
-     * @param texture file texture used by the editor grid ({@code namespace:textures/item/<folder>/<name>.png})
+     * @param texture file texture used by the editor grid ({@code namespace:textures/item/<folder>/<name>.png});
+     *                for a dynamic symbol the location of a registered {@code DynamicTexture}, also drawn by the renderer
      */
-    public record Symbol(String id, ResourceLocation sprite, ResourceLocation texture) {}
+    public record Symbol(String id, ResourceLocation sprite, ResourceLocation texture) {
+        /** @return true for a runtime symbol ({@link #registerDynamicSymbol}): no atlas sprite, drawn from {@link #texture()} */
+        public boolean isDynamic() {
+            return sprite == null;
+        }
+    }
 
     private static final List<BaseItem> BASES = new ArrayList<>();
     private static final Map<String, Symbol> SYMBOLS = new LinkedHashMap<>();
@@ -103,6 +123,42 @@ public final class LayeredLookRegistry {
     }
 
     /**
+     * Registers a base item whose look and/or card sprite is resolved per stack (default slots).
+     *
+     * @param item               supplier of the item
+     * @param cardSprite         default card sprite
+     * @param lookResolver       per-stack look, or {@code null} to use the stack component; ignored for a stack that
+     *                           carries the component itself (editor previews)
+     * @param cardSpriteResolver per-stack card sprite, or {@code null}
+     */
+    public static synchronized void registerBase(Supplier<? extends Item> item, ResourceLocation cardSprite,
+                                                 @Nullable Function<ItemStack, LayeredLook> lookResolver,
+                                                 @Nullable Function<ItemStack, ResourceLocation> cardSpriteResolver) {
+        BASES.add(new BaseItem(item, cardSprite, DEFAULT_SLOTS, lookResolver, cardSpriteResolver));
+    }
+
+    /**
+     * Registers (or replaces) a runtime symbol drawn from a {@code DynamicTexture}. Safe to call at runtime from
+     * the client thread; a texture not yet in the TextureManager draws nothing.
+     *
+     * @param id             symbol id, {@code namespace:name}
+     * @param dynamicTexture location the owning mod registered the texture under
+     */
+    public static synchronized void registerDynamicSymbol(String id, ResourceLocation dynamicTexture) {
+        SYMBOLS.put(id, new Symbol(id, null, dynamicTexture));
+    }
+
+    /** Removes the symbol with this id (static or dynamic); unknown ids are ignored. */
+    public static synchronized void unregisterSymbol(String id) {
+        SYMBOLS.remove(id);
+    }
+
+    /** Removes all dynamic symbols whose id starts with {@code namespace + ":"}; static symbols stay. */
+    public static synchronized void unregisterSymbols(String namespace) {
+        SYMBOLS.values().removeIf(s -> s.isDynamic() && s.id().startsWith(namespace + ":"));
+    }
+
+    /**
      * Registers 16x16 symbol textures. For every name the texture file must exist at
      * {@code assets/<namespace>/textures/item/<folder>/<name>.png} (the vanilla item directory is stitched into
      * the blocks atlas automatically).
@@ -117,6 +173,11 @@ public final class LayeredLookRegistry {
                     ResourceLocation.fromNamespaceAndPath(namespace, "item/" + folder + "/" + n),
                     ResourceLocation.fromNamespaceAndPath(namespace, "textures/item/" + folder + "/" + n + ".png")));
         }
+    }
+
+    /** Removes the registration of {@code item}; unknown items are ignored. */
+    public static synchronized void unregisterBase(Item item) {
+        BASES.removeIf(b -> b.item().get() == item);
     }
 
     /** @return snapshot of all registered base items */
@@ -140,6 +201,34 @@ public final class LayeredLookRegistry {
         List<Symbol> out = new ArrayList<>();
         for (Symbol s : SYMBOLS.values()) if (s.id().startsWith(namespace + ":")) out.add(s);
         return Collections.unmodifiableList(out);
+    }
+
+    /** @return symbols of the given namespaces: namespace order as given, registration order inside each */
+    public static synchronized List<Symbol> symbols(Collection<String> namespaces) {
+        List<Symbol> out = new ArrayList<>();
+        for (String ns : namespaces) out.addAll(symbols(ns));
+        return Collections.unmodifiableList(out);
+    }
+
+    /** @return every registered symbol, in registration order */
+    public static synchronized List<Symbol> allSymbols() {
+        return List.copyOf(SYMBOLS.values());
+    }
+
+    /**
+     * @return the look to draw for {@code stack}: the base item's {@code lookResolver} result, unless the stack carries
+     *         the look component itself (then that wins, so editor previews show the edited look); falls back to
+     *         {@link #getLook} when there is no resolver or it returns {@code null}
+     */
+    public static LayeredLook resolveLook(ItemStack stack) {
+        if (!stack.has(COMPONENT.get())) {
+            BaseItem base = getBase(stack.getItem());
+            if (base != null && base.lookResolver() != null) {
+                LayeredLook l = base.lookResolver().apply(stack);
+                if (l != null) return l;
+            }
+        }
+        return getLook(stack);
     }
 
     /** @return the look stored on {@code stack}, {@link LayeredLook#EMPTY} if none */
