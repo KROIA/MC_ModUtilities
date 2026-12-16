@@ -81,7 +81,7 @@ public final class LayeredItemRenderer {
         }
 
         List<ItemLayer> layers = look.layers();
-        float[] cv = canvas(card);
+        float[] cv = base.canvas() != null ? base.canvas() : canvas(card);
         float cx0 = cv[0], cx1 = cv[2], cyTop = 1f - cv[1], cyBot = 1f - cv[3]; // model space, y up
         float cw = cx1 - cx0, ch = cyTop - cyBot;
         float zCursor = Z_FRONT; // layers stack in z: each starts in front of everything the previous ones occupy
@@ -91,12 +91,8 @@ public final class LayeredItemRenderer {
             LayeredLookRegistry.Symbol sym = gameItem == null ? LayeredLookRegistry.getSymbol(layer.symbol()) : null;
             if (gameItem == null && sym == null) continue; // empty or unknown: draw nothing
             // area of the layer inside the canvas: whole box, or one of 9 positions of a half size box
-            float aw = cw, ah = ch, ax = cx0, ayBot = cyBot;
-            if (layer.small()) {
-                aw = cw / 2f; ah = ch / 2f;
-                ax += (layer.slot() % 3) * aw / 2f;
-                ayBot += (2 - layer.slot() / 3) * ah / 2f;
-            }
+            float[] area = ItemLayer.area(cv, layer.small(), layer.slot());
+            float aw = area[2] - area[0], ah = area[3] - area[1], ax = area[0], ayBot = 1f - area[3];
             float eps = (i + 1) * DECAL_EPS;
             zCursor += DECAL_EPS;
             if (gameItem != null) {
@@ -188,9 +184,10 @@ public final class LayeredItemRenderer {
      *
      * @param base the registered base item
      * @return {@code {left, top, right, bottom}} as fractions 0..1 of the item's 16 GUI units, y from the top;
-     *         the full square if the texture is empty
+     *         the base item's canvas override if set, the full square if the texture is empty
      */
     public static float[] canvas(LayeredLookRegistry.BaseItem base) {
+        if (base.canvas() != null) return base.canvas();
         Function<ResourceLocation, TextureAtlasSprite> atlas =
                 Minecraft.getInstance().getTextureAtlas(TextureAtlas.LOCATION_BLOCKS);
         return canvas(atlas.apply(base.cardSprite()));

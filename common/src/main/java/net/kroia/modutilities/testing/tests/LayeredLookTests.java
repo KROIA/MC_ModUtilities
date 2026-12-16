@@ -33,9 +33,24 @@ public class LayeredLookTests extends TestSuite {
         addTest("layered_item_layer_roundtrip_and_legacy", this::itemLayer);
         addTest("layered_layer_rotation_roundtrip_wrap_and_omitted_at_zero", this::rotation);
         addTest("layered_layer_move_slot_clamps_per_axis", this::moveSlot);
+        addTest("layered_layer_area_with_canvas_override", this::canvasArea);
         addTest("layered_look_card_tint_codec_white_stays_list", this::cardTintCodec);
         addTest("layered_look_card_tint_stream_roundtrip", this::cardTintStream);
         addTest("layered_registry_dynamic_symbols_register_unregister", this::dynamicSymbols);
+    }
+
+    private TestResult canvasArea() {
+        float[] canvas = {8 / 32f, 6 / 32f, 24 / 32f, 22 / 32f}; // BankSystem share card on a 32 px grid
+        float[] large = ItemLayer.area(canvas, false, 0);
+        float[] small = ItemLayer.area(canvas, true, ItemLayer.SLOT_CENTER);
+        float[] expLarge = {8, 6, 24, 22}, expSmall = {12, 10, 20, 18};
+        for (int i = 0; i < 4; i++) {
+            TestResult r = assertTrue("large px edge " + i, Math.abs(large[i] * 32 - expLarge[i]) < 1e-3f);
+            if (!r.passed()) return r;
+            r = assertTrue("small centre px edge " + i, Math.abs(small[i] * 32 - expSmall[i]) < 1e-3f);
+            if (!r.passed()) return r;
+        }
+        return assertTrue("full canvas without override", java.util.Arrays.equals(new float[]{0, 0, 1, 1}, ItemLayer.area(new float[]{0, 0, 1, 1}, false, 0)));
     }
 
     private TestResult cardTintCodec() {

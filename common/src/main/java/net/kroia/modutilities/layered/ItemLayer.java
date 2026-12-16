@@ -113,6 +113,22 @@ public record ItemLayer(String symbol, String item, int tint, boolean small, int
     public ItemLayer withSlot(int s) { return new ItemLayer(symbol, item, tint, small, s, rx, ry, rz); }
 
     /**
+     * Where a layer is drawn inside a canvas: the whole canvas, or one of the 9 positions of a half size box.
+     *
+     * @param canvas {@code {left, top, right, bottom}} fractions, y from the top
+     * @param small  half size variant
+     * @param slot   0..8 (row * 3 + column), used only when small
+     * @return {@code {left, top, right, bottom}} in the same fractions
+     */
+    public static float[] area(float[] canvas, boolean small, int slot) {
+        float l = canvas[0], t = canvas[1], w = canvas[2] - l, h = canvas[3] - t;
+        if (!small) return new float[]{l, t, l + w, t + h};
+        float aw = w / 2f, ah = h / 2f, x = l + (slot % 3) * aw / 2f, y = t + (slot / 3) * ah / 2f;
+        return new float[]{x, y, x + aw, y + ah};
+    }
+
+
+    /**
      * Moves a slot of the 3x3 grid one step, each axis clamped on its own (top-left from bottom-right ends in the center,
      * top-left from top-center only moves left, top-left stays).
      *

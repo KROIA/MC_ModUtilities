@@ -66,13 +66,23 @@ public final class LayeredLookRegistry {
      * @param lookResolver       optional per-stack look (see {@link #resolveLook}); called every frame on the render
      *                           thread, so it must be cheap and non-blocking; a {@code null} result draws the plain card
      * @param cardSpriteResolver optional per-stack card sprite; same threading rules; {@code null} result uses {@code cardSprite}
+     * @param canvas     optional drawing area override {@code {left, top, right, bottom}} as 0..1 fractions of the
+     *                   card sprite (y from the top); {@code null} = bounding box of the opaque card pixels
      */
     public record BaseItem(Supplier<? extends Item> item, ResourceLocation cardSprite, List<LayerSlot> slots,
                            @Nullable Function<ItemStack, LayeredLook> lookResolver,
-                           @Nullable Function<ItemStack, ResourceLocation> cardSpriteResolver) {
+                           @Nullable Function<ItemStack, ResourceLocation> cardSpriteResolver,
+                           @Nullable float[] canvas) {
         /** Base item without resolvers (look comes from the stack component). */
         public BaseItem(Supplier<? extends Item> item, ResourceLocation cardSprite, List<LayerSlot> slots) {
-            this(item, cardSprite, slots, null, null);
+            this(item, cardSprite, slots, null, null, null);
+        }
+
+        /** Base item with resolvers and the computed canvas. */
+        public BaseItem(Supplier<? extends Item> item, ResourceLocation cardSprite, List<LayerSlot> slots,
+                        @Nullable Function<ItemStack, LayeredLook> lookResolver,
+                        @Nullable Function<ItemStack, ResourceLocation> cardSpriteResolver) {
+            this(item, cardSprite, slots, lookResolver, cardSpriteResolver, null);
         }
     }
 
@@ -134,7 +144,19 @@ public final class LayeredLookRegistry {
     public static synchronized void registerBase(Supplier<? extends Item> item, ResourceLocation cardSprite,
                                                  @Nullable Function<ItemStack, LayeredLook> lookResolver,
                                                  @Nullable Function<ItemStack, ResourceLocation> cardSpriteResolver) {
-        BASES.add(new BaseItem(item, cardSprite, DEFAULT_SLOTS, lookResolver, cardSpriteResolver));
+        BASES.add(new BaseItem(item, cardSprite, DEFAULT_SLOTS, lookResolver, cardSpriteResolver, null));
+    }
+
+    /**
+     * Like the resolver overload, with a fixed drawing area instead of the computed opaque box.
+     *
+     * @param canvas {@code {left, top, right, bottom}} as 0..1 fractions of the card sprite (y from the top), or {@code null}
+     */
+    public static synchronized void registerBase(Supplier<? extends Item> item, ResourceLocation cardSprite,
+                                                 @Nullable Function<ItemStack, LayeredLook> lookResolver,
+                                                 @Nullable Function<ItemStack, ResourceLocation> cardSpriteResolver,
+                                                 @Nullable float[] canvas) {
+        BASES.add(new BaseItem(item, cardSprite, DEFAULT_SLOTS, lookResolver, cardSpriteResolver, canvas));
     }
 
     /**
