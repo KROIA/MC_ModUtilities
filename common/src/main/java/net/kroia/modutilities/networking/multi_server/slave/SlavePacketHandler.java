@@ -90,6 +90,7 @@ public class SlavePacketHandler extends SimpleChannelInboundHandler<Payload> {
                     case SlaveServerClient.ConnectionEstablishState.INVALID_SHARED_SECRET,
                          SlaveServerClient.ConnectionEstablishState.SLAVE_ID_ALREADY_USED,
                          SlaveServerClient.ConnectionEstablishState.MC_VERSION_MISMATCH,
+                         SlaveServerClient.ConnectionEstablishState.MOD_VERSION_MISMATCH,
                          SlaveServerClient.ConnectionEstablishState.DUPLICATE_SERVER_UID:
                         ctx.close();
                         break;

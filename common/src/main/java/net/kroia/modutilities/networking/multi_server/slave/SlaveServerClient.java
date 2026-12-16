@@ -64,8 +64,10 @@ public class SlaveServerClient {
         SLAVE_ID_ALREADY_USED,
         /** The slave runs a different Minecraft version than the master. */
         MC_VERSION_MISMATCH,
-        /** The slave's server uid belongs to the master or another known slave (copied world). Keep this constant last: the wire format is ordinal-based. */
-        DUPLICATE_SERVER_UID
+        /** The slave's server uid belongs to the master or another known slave (copied world). The wire format is ordinal-based: append new constants only. */
+        DUPLICATE_SERVER_UID,
+        /** A mod registered with {@code MultiServerManager.requireMatchingVersion} is missing or has another version on the slave. Append new constants after this one. */
+        MOD_VERSION_MISMATCH
     }
 
 
@@ -207,7 +209,7 @@ public class SlaveServerClient {
                 // Immediately authenticate with the master
                 IServerIdentity identity = MultiServerManager.getIdentity();
                 sendToMaster(new HandshakePayload(serverId, sharedSecret, HandshakePayload.localMcVersion(),
-                        identity != null ? identity.serverUid() : null));
+                        identity != null ? identity.serverUid() : null, MultiServerManager.requiredVersions()));
             } else {
                 connectFailed(future.cause());
             }
@@ -459,6 +461,15 @@ public class SlaveServerClient {
             }
             case ConnectionEstablishState.MC_VERSION_MISMATCH -> {
                 info("Can't connect to master. The master runs a different Minecraft version than this server ("+HandshakePayload.localMcVersion()+"). See the master log for its version.");
+                try {
+                    onConnectionFailed.accept(state);
+                }catch (Exception e) {
+                    error("Failed to call callback: onConnectionFailed. Reason: "+e.getMessage(),e);
+                }
+            }
+            case ConnectionEstablishState.MOD_VERSION_MISMATCH -> {
+                error("Can't connect to master. A mod version differs from the master; see the master's log for the mod and its version, then update that mod on this server. Registered here: "
+                        +MultiServerManager.requiredVersions());
                 try {
                     onConnectionFailed.accept(state);
                 }catch (Exception e) {
