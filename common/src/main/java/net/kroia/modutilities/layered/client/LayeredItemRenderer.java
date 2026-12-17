@@ -123,8 +123,10 @@ public final class LayeredItemRenderer {
      * Draws a game item once, front side only, centered at (cx, cy) (model space) with edge length {@code size}.
      * Block items (3D GUI models) get their GUI display transform cancelled so they face forward and are squashed
      * flat in z; flat items keep the plain GUI look. A block layer with a rotation ({@link ItemLayer#isRotated}) is
-     * instead drawn with its full depth, rotated around its center by rx/ry/rz and scaled so that its projection
-     * fits the area exactly (it never leaves the area, front side only).
+     * instead rotated around its center by rx/ry/rz and scaled so that its projection fits the area exactly (it never
+     * leaves the area, front side only), then squashed in z (after the rotation) to {@link #ITEM_DEPTH} so it lies
+     * pressed onto the card and does not stick out in hand, on the ground or in item frames (MU-203). The normals keep
+     * the unsquashed rotation, so the face shading still looks like the full cube.
      *
      * @param zBase model-space z where the layer's back may start (everything below belongs to earlier layers)
      * @return the z depth the layer occupies, so the next layer starts behind it in depth order
@@ -137,6 +139,7 @@ public final class LayeredItemRenderer {
         boolean block = model.isGui3d();
         boolean rotated = block && layer.isRotated();
         float depth;
+        org.joml.Matrix3f flatNormal = null; // normal matrix of the unsquashed transform (rotated blocks only)
         pose.pushPose();
         if (rotated) {
             org.joml.Quaternionf q = new org.joml.Quaternionf().rotationXYZ((float) Math.toRadians(layer.rx()),
@@ -147,9 +150,11 @@ public final class LayeredItemRenderer {
             float ey = Math.abs(m.m01) + Math.abs(m.m11) + Math.abs(m.m21);
             float ez = Math.abs(m.m02) + Math.abs(m.m12) + Math.abs(m.m22);
             float k = size / Math.max(ex, ey);
-            depth = k * ez;
-            pose.translate(cx, cy, zBase + depth / 2f); // rests on the previous layer, whole depth in front of it
-            pose.scale(k, k, k);
+            depth = ITEM_DEPTH;
+            // caller's normal matrix (hand, frame, camera) times the rotation, without the z squash
+            flatNormal = new org.joml.Matrix3f(pose.last().normal()).rotate(q);
+            pose.translate(cx, cy, zBase + depth / 2f); // rests on the previous layer
+            pose.scale(k, k, depth / ez); // PoseStack post-multiplies: this squashes z of the already rotated vertices
             pose.mulPose(q);
         } else {
             float zScale = ITEM_DEPTH; // flat slab: front face only is visible anyway
@@ -163,7 +168,13 @@ public final class LayeredItemRenderer {
             pose.mulPose(new org.joml.Quaternionf().rotationXYZ(t.rotation.x() * ((float) Math.PI / 180f),
                     t.rotation.y() * ((float) Math.PI / 180f), t.rotation.z() * ((float) Math.PI / 180f)).conjugate());
             pose.translate(-t.translation.x(), -t.translation.y(), -t.translation.z());
+            if (flatNormal != null) { // normal of scale(1/s) is scale(s); the renderer renormalizes
+                flatNormal.scale(t.scale.x(), t.scale.y(), t.scale.z());
+                flatNormal.rotate(new org.joml.Quaternionf().rotationXYZ(t.rotation.x() * ((float) Math.PI / 180f),
+                        t.rotation.y() * ((float) Math.PI / 180f), t.rotation.z() * ((float) Math.PI / 180f)).conjugate());
+            }
         }
+        if (flatNormal != null) pose.last().normal().set(flatNormal);
         ir.renderStatic(s, ItemDisplayContext.GUI, light, overlay, pose, buffers, Minecraft.getInstance().level, 0);
         pose.popPose();
         return depth;
