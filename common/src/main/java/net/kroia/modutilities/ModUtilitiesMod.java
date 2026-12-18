@@ -36,6 +36,7 @@ public class ModUtilitiesMod {
 
     public static void init()
     {
+        net.kroia.modutilities.layered.LayeredLookRegistry.init();
         registerSharedPackets();
         DisplayNetworking.init();
         DiscordWebhooks.init();

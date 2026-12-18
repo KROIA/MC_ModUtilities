@@ -114,7 +114,7 @@ public class MasterTCPServer {
      */
     public void start()
     {
-        info("Starting TCP Server on port " + tcpPort);
+        ModUtilitiesMod.LOGGER.debug("[MasterTCPServer]: Starting TCP Server on port {}", tcpPort);
         bossGroup  = new NioEventLoopGroup(1);
         workerGroup = new NioEventLoopGroup();
 
