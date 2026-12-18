@@ -97,9 +97,9 @@ public abstract class GuiElement {
          * When {@code > 0}, the tooltip text is word-wrapped so its width (after
          * {@link #fontScale}) is at most this fraction of the screen width. Existing
          * {@code '\n'} line breaks are kept; words longer than a line are split.
-         * Default {@code 0} (no wrapping).
+         * Default {@link #DEFAULT_TOOLTIP_MAX_WIDTH_FRACTION}; {@code 0} turns wrapping off.
          */
-        public float maxWidthFraction = 0f;
+        public float maxWidthFraction = DEFAULT_TOOLTIP_MAX_WIDTH_FRACTION;
     }
 
 
@@ -113,6 +113,8 @@ public abstract class GuiElement {
     public static int DEFAULT_HOVER_BACKGROUND_COLOR = 0xFFAAAAAA;
     public static int DEFAULT_OUTLINE_COLOR = 0xFF333333;
     public static int DEFAULT_HOVER_TOOLTIP_MOUSE_OFFSET = 5;
+    /** Tooltips longer than this fraction of the screen width are word-wrapped onto several lines (0 = never wrap). */
+    public static float DEFAULT_TOOLTIP_MAX_WIDTH_FRACTION = 0.3f;
     /** Dimming overlay drawn over a {@linkplain #setInteractive(boolean) non-interactive} element. */
     public static int DEFAULT_NON_INTERACTIVE_OVERLAY_COLOR = 0x99303030;
 
@@ -169,7 +171,7 @@ public abstract class GuiElement {
         /** See {@link HoverTooltipData#autoSide}. */
         public boolean autoSide = false;
         /** See {@link HoverTooltipData#maxWidthFraction}. */
-        public float maxWidthFraction = 0f;
+        public float maxWidthFraction = DEFAULT_TOOLTIP_MAX_WIDTH_FRACTION;
     }
     private final List<TooltipData> drawTooltipLater = new ArrayList<>();
 
@@ -1227,8 +1229,9 @@ public abstract class GuiElement {
             return false;
         isOverParent &= isMouseOver();
         boolean consumed = false;
-        for(GuiElement child : childs)
+        for(GuiElement child : List.copyOf(childs))
         {
+            if(child.parent != this) continue; // detached by an earlier callback (MU-195)
             if(child.mouseClickedInternal(button, isOverParent && !consumed)) {
                 consumed = true;
             }
@@ -1244,8 +1247,9 @@ public abstract class GuiElement {
             return false;
         isOverParent &= isMouseOver();
         boolean consumed = false;
-        for(GuiElement child : childs)
+        for(GuiElement child : List.copyOf(childs))
         {
+            if(child.parent != this) continue; // detached by an earlier callback (MU-195)
             if(child.mouseReleasedInternal(button, isOverParent && !consumed))
                 consumed = true;
         }
@@ -1260,8 +1264,9 @@ public abstract class GuiElement {
     {
         if(!isEnabled || !isInteractive)
             return false;
-        for(GuiElement child : childs)
+        for(GuiElement child : List.copyOf(childs))
         {
+            if(child.parent != this) continue; // detached by an earlier callback (MU-195)
             if(child.mouseDraggedInternal(button, deltaX, deltaY))
                 return true;
         }
@@ -1273,8 +1278,9 @@ public abstract class GuiElement {
             return false;
         isOverParent &= isMouseOver();
         boolean consumed = false;
-        for(GuiElement child : childs)
+        for(GuiElement child : List.copyOf(childs))
         {
+            if(child.parent != this) continue; // detached by an earlier callback (MU-195)
             if(child.mouseScrolledInternal(delta, isOverParent && !consumed))
                 consumed = true;
         }
@@ -1287,8 +1293,9 @@ public abstract class GuiElement {
     {
         if(!isEnabled || !isInteractive)
             return false;
-        for(GuiElement child : childs)
+        for(GuiElement child : List.copyOf(childs))
         {
+            if(child.parent != this) continue; // detached by an earlier callback (MU-195)
             if(child.keyPressedInternal(keyCode, scanCode, modifiers))
                 return true;
         }
@@ -1298,8 +1305,9 @@ public abstract class GuiElement {
     {
         if(!isEnabled || !isInteractive)
             return false;
-        for(GuiElement child : childs)
+        for(GuiElement child : List.copyOf(childs))
         {
+            if(child.parent != this) continue; // detached by an earlier callback (MU-195)
             if(child.isEnabled() && child.charTypedInternal(codePoint, modifiers))
                 return true;
         }

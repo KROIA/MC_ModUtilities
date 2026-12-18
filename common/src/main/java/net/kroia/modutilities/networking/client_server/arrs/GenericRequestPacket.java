@@ -55,6 +55,13 @@ public final class GenericRequestPacket extends NetworkPacket
             releaseData();
             return; // No factory found for this request type
         }
+        // SM-509: during shutdown the mods that own the handlers are already torn down; drop the request quietly.
+        var server = UtilitiesPlatform.getServer();
+        if (server == null || !server.isRunning()) {
+            ModUtilitiesMod.LOGGER.debug("[ARRS] Server is stopping, dropped request type {}", requestTypeID);
+            releaseData();
+            return;
+        }
         RegistryFriendlyByteBuf responseData = UtilitiesPlatform.createRegistryFriendlyByteBufServerSide();
         try {
             // decodeHandleEncodeOnServer reads from `data` synchronously (in decodeInput),
