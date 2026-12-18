@@ -1,6 +1,7 @@
 package net.kroia.modutilities.setting;
 
 
+import net.kroia.modutilities.ModUtilitiesMod;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -13,13 +14,13 @@ import java.util.function.Consumer;
  */
 public class ModSettings {
 
-    public Consumer<String> errorLogger = System.err::println;
+    public Consumer<String> errorLogger = ModUtilitiesMod.LOGGER::error;
     public BiConsumer<String, Throwable> errorLoggerThrowable = (error, throwable) -> {
         if (errorLogger != null) {
             errorLogger.accept(error + "\nError: " + throwable.getMessage() + "\n" + Arrays.toString(throwable.getStackTrace()));
         }
     };
-    public Consumer<String> debugLogger = System.out::println;
+    public Consumer<String> debugLogger = ModUtilitiesMod.LOGGER::debug;
     private final List<SettingsGroup> allGroups = new ArrayList<>();
     //private String settingsFileName;
     private final String name;

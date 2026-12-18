@@ -237,7 +237,7 @@ public class UtilitiesPlatform {
      */
     public static void setPlatform(PlatformAbstraction platform) {
         UtilitiesPlatform.platform = platform;
-        ModUtilitiesMod.LOGGER.info("UtilitiesPlatform set to: " + platform.getPlatformType().name());
+        ModUtilitiesMod.LOGGER.debug("UtilitiesPlatform set to: {}", platform.getPlatformType().name());
     }
 
 

@@ -41,6 +41,31 @@ public class MultiServerManager
     /** Running server, set on SERVER_STARTED, for resolving a STANDALONE identity on first access. */
     private static volatile @Nullable MinecraftServer startedServer;
 
+    /** modId to version that master and slaves must share, see {@link #requireMatchingVersion}. */
+    private static final java.util.Map<String, String> requiredVersions = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * Requires master and slave to run the same version of a mod. Call at mod init, before the link starts.
+     * The slave sends every registered entry in its handshake; the master refuses a slave whose version of any
+     * mod the master registered is missing or different (extra mods only on the slave are fine).
+     *
+     * @param modId   The mod id.
+     * @param version The running version of that mod.
+     */
+    public static void requireMatchingVersion(String modId, String version) {
+        requiredVersions.put(modId, version);
+    }
+
+    /** @return Snapshot of the registered modId to version entries. */
+    public static java.util.Map<String, String> requiredVersions() {
+        return java.util.Map.copyOf(requiredVersions);
+    }
+
+    /** Removes the entry registered by {@link #requireMatchingVersion}. */
+    public static void unrequireVersion(String modId) {
+        requiredVersions.remove(modId);
+    }
+
     private final @Nullable MasterTCPServer  tcpServer;
     private final @Nullable SlaveServerClient slaveClient;
 
@@ -75,7 +100,7 @@ public class MultiServerManager
             warn("Can't create master since there is already an existing instance of type: "+ ((instance.isSlave())?"Slave":"Master"));
             return false;
         }
-        info("Create master on port: "+tcpPort);
+        ModUtilitiesMod.LOGGER.debug("[MultiServerManager]: Create master on port: {}", tcpPort);
         resolveIdentity(mcServer, ServerRole.MASTER, null);
         MultiServerPacketRegistry.onCreate(mcServer);
         MasterTCPServer master = new MasterTCPServer(mcServer, sharedSecret, tcpPort,
@@ -110,7 +135,7 @@ public class MultiServerManager
             warn("Can't create slave since there is already an existing instance of type: "+ ((instance.isSlave())?"Slave":"Master"));
             return false;
         }
-        info("Create slave and connect to master:"+ masterHostIP+":"+masterHostTcpPort);
+        ModUtilitiesMod.LOGGER.debug("[MultiServerManager]: Create slave and connect to master: {}:{}", masterHostIP, masterHostTcpPort);
         resolveIdentity(mcServer, ServerRole.SLAVE, slaveServerID);
         MultiServerPacketRegistry.onCreate(mcServer);
         SlaveServerClient slave = new SlaveServerClient(mcServer, sharedSecret, slaveServerID,  masterHostIP, masterHostTcpPort,
@@ -139,6 +164,7 @@ public class MultiServerManager
     /** Registers the identity lifecycle hooks. Called once by ModUtilities. */
     public static void init()
     {
+        requireMatchingVersion(ModUtilitiesMod.MOD_ID, dev.architectury.platform.Platform.getMod(ModUtilitiesMod.MOD_ID).getVersion());
         LifecycleEvent.SERVER_STARTED.register(server -> startedServer = server);
         // The first tick runs after every SERVER_STARTED handler had its chance to call createMaster/createSlave.
         TickEvent.SERVER_POST.register(server -> { if(identity == null) getIdentity(); });
