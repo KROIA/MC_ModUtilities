@@ -655,7 +655,7 @@ public abstract class GuiScreen extends Screen {
         }
 
         // Library GUI scale shortcuts (Ctrl + '+' / '-' / '0'); never while a text box has focus
-        if(gui.getFocusedElement() == null && ClientGuiSettings.handleScaleKey(keyCode)) {
+        if(gui.getFocusedElement() == null && ClientGuiSettings.handleScaleKey(keyCode, gui)) {
             rebuildWidgets(); // same path as a window resize: init() re-applies the scale and re-lays out
             return true;
         }
