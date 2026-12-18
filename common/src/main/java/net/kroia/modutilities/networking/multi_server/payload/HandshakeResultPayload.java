@@ -14,7 +14,7 @@ import java.util.UUID;
  * <p>
  * The carried {@link SlaveServerClient.ConnectionEstablishState} indicates one of:
  * {@code SUCCESS}, {@code INVALID_SHARED_SECRET}, {@code SLAVE_ID_ALREADY_USED},
- * {@code MC_VERSION_MISMATCH} or {@code DUPLICATE_SERVER_UID}.
+ * {@code MC_VERSION_MISMATCH}, {@code DUPLICATE_SERVER_UID} or {@code MOD_VERSION_MISMATCH}.
  *
  * @param result    The outcome of the handshake authentication.
  * @param masterUid The master's server uid (diagnostics only). Sent only on {@code SUCCESS} to slaves that
