@@ -1,5 +1,6 @@
 package net.kroia.modutilities.persistence;
 
+import net.kroia.modutilities.ModUtilitiesMod;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
@@ -243,7 +244,7 @@ public class NBTFileParser {
 
             return baos.size();
         }catch(IOException e) {
-            e.printStackTrace();
+            ModUtilitiesMod.LOGGER.error("[NBTFileParser] Could not measure the NBT size", e);
             return 0; // Return 0 if there was an error
         }
     }

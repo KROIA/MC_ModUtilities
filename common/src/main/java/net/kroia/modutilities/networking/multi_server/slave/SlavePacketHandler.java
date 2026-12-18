@@ -99,7 +99,7 @@ public class SlavePacketHandler extends SimpleChannelInboundHandler<Payload> {
             }
             // Hub routed a string message to this server — display it to players
             case BroadcastPayload bc -> {
-                info("BroadcastPayload received from master: ["+bc.fromServer()+"] "+bc.senderName()+": "+bc.message());
+                ModUtilitiesMod.LOGGER.debug("[SlavePacketHandler]: BroadcastPayload received from master: [{}] {}: {}", bc.fromServer(), bc.senderName(), bc.message());
 
                 if (mcServer != null) {
                     // mcServer.execute() ensures we run on the MC main thread

@@ -100,7 +100,7 @@ public class MultiServerManager
             warn("Can't create master since there is already an existing instance of type: "+ ((instance.isSlave())?"Slave":"Master"));
             return false;
         }
-        info("Create master on port: "+tcpPort);
+        ModUtilitiesMod.LOGGER.debug("[MultiServerManager]: Create master on port: {}", tcpPort);
         resolveIdentity(mcServer, ServerRole.MASTER, null);
         MultiServerPacketRegistry.onCreate(mcServer);
         MasterTCPServer master = new MasterTCPServer(mcServer, sharedSecret, tcpPort,
@@ -135,7 +135,7 @@ public class MultiServerManager
             warn("Can't create slave since there is already an existing instance of type: "+ ((instance.isSlave())?"Slave":"Master"));
             return false;
         }
-        info("Create slave and connect to master:"+ masterHostIP+":"+masterHostTcpPort);
+        ModUtilitiesMod.LOGGER.debug("[MultiServerManager]: Create slave and connect to master: {}:{}", masterHostIP, masterHostTcpPort);
         resolveIdentity(mcServer, ServerRole.SLAVE, slaveServerID);
         MultiServerPacketRegistry.onCreate(mcServer);
         SlaveServerClient slave = new SlaveServerClient(mcServer, sharedSecret, slaveServerID,  masterHostIP, masterHostTcpPort,

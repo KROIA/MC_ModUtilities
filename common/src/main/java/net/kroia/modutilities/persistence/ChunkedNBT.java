@@ -1,5 +1,6 @@
 package net.kroia.modutilities.persistence;
 
+import net.kroia.modutilities.ModUtilitiesMod;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
@@ -192,7 +193,7 @@ public class ChunkedNBT {
         long tagSize = getUncompressedSize(tag);
         if(tagSize > MAX_NBT_SIZE) {
             // Needs to be split appart more than it already is
-            System.out.println("Tag size exceeds maximum chunk size, further splitting required: " + tagSize);
+            ModUtilitiesMod.LOGGER.debug("[ChunkedNBT] Tag size exceeds maximum chunk size, further splitting required: {}", tagSize);
             return -1;
         }
 
@@ -508,7 +509,7 @@ public class ChunkedNBT {
 
             return baos.size();
         }catch(IOException e) {
-            e.printStackTrace();
+            ModUtilitiesMod.LOGGER.error("[ChunkedNBT] Could not measure the NBT size", e);
             return 0; // Return 0 if there was an error
         }
     }
