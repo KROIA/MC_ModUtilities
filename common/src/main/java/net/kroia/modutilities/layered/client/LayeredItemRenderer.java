@@ -6,13 +6,18 @@ import net.kroia.modutilities.layered.ItemLayer;
 import net.kroia.modutilities.layered.LayeredLook;
 import net.kroia.modutilities.layered.LayeredLookRegistry;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.MultiBufferSource; // mc<=1.21.8
+//import net.minecraft.client.renderer.SubmitNodeCollector; // mc>=1.21.9
+import net.minecraft.client.renderer.RenderType; // mc<=1.21.10
+//import net.minecraft.client.renderer.rendertype.RenderType; // mc>=1.21.11
+//import net.minecraft.client.renderer.rendertype.RenderTypes; // mc>=1.21.11
 import net.minecraft.client.renderer.Sheets;
+//import net.minecraft.client.renderer.item.ItemStackRenderState; // mc>=1.21.4
 import net.minecraft.client.renderer.texture.SpriteContents;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.ResourceLocation; // mc<=1.21.10
+//import net.minecraft.resources.Identifier; // mc>=1.21.11
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
@@ -23,6 +28,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
+import java.util.function.BiConsumer;
 import java.util.function.Function;
 
 /**
@@ -64,21 +70,22 @@ public final class LayeredItemRenderer {
      * @param overlay packed overlay
      */
     public static void render(ItemStack stack, ItemDisplayContext ctx, PoseStack pose,
-                              MultiBufferSource buffers, int light, int overlay) {
+                              MultiBufferSource buffers, int light, int overlay) { // mc<=1.21.8
+                              //SubmitNodeCollector buffers, int light, int overlay) { // mc>=1.21.9
         LayeredLookRegistry.BaseItem base = LayeredLookRegistry.getBase(stack.getItem());
         if (base == null) return;
-        Function<ResourceLocation, TextureAtlasSprite> atlas =
-                Minecraft.getInstance().getTextureAtlas(TextureAtlas.LOCATION_BLOCKS);
-        VertexConsumer vc = buffers.getBuffer(Sheets.cutoutBlockSheet());
-        PoseStack.Pose p = pose.last();
+        Function<ResourceLocation, TextureAtlasSprite> atlas = atlas(); // mc<=1.21.10
+        //Function<Identifier, TextureAtlasSprite> atlas = atlas(); // mc>=1.21.11
 
         LayeredLook look = LayeredLookRegistry.resolveLook(stack);
-        ResourceLocation cardLoc = base.cardSpriteResolver() == null ? null : base.cardSpriteResolver().apply(stack);
+        ResourceLocation cardLoc = base.cardSpriteResolver() == null ? null : base.cardSpriteResolver().apply(stack); // mc<=1.21.10
+        //Identifier cardLoc = base.cardSpriteResolver() == null ? null : base.cardSpriteResolver().apply(stack); // mc>=1.21.11
         TextureAtlasSprite card = atlas.apply(cardLoc != null ? cardLoc : base.cardSprite());
         int cardTint = look.cardTint() | 0xFF000000;
-        for (Quad q : CARD_GEOMETRY.computeIfAbsent(card, LayeredItemRenderer::buildCardGeometry)) {
-            emit(vc, p, q, card, cardTint, light, overlay);
-        }
+        List<Quad> cardQuads = CARD_GEOMETRY.computeIfAbsent(card, LayeredItemRenderer::buildCardGeometry);
+        draw(buffers, cardType(), pose, (p, vc) -> {
+            for (Quad q : cardQuads) emit(vc, p, q, card, cardTint, light, overlay);
+        });
 
         List<ItemLayer> layers = look.layers();
         float[] cv = base.canvas() != null ? base.canvas() : canvas(card);
@@ -104,18 +111,23 @@ public final class LayeredItemRenderer {
             float zf = zCursor, zb = Z_BACK + Z_FRONT - zf; // mirror of the front z stack
             int tint = layer.tint() | 0xFF000000; // cutout shader: force opaque
             TextureAtlasSprite sprite = null; // null = dynamic symbol, raw UV 0..1
-            VertexConsumer lv;
+            RenderType type;
             if (sym.isDynamic()) {
-                if (Minecraft.getInstance().getTextureManager().getTexture(sym.texture(), null) == null) continue; // not registered yet
-                lv = buffers.getBuffer(RenderType.entityCutoutNoCull(sym.texture()));
+                if (Minecraft.getInstance().getTextureManager().getTexture(sym.texture(), null) == null) continue; // not registered yet // mc<=1.21.3
+                type = dynamicType(sym.texture());
             } else {
                 sprite = atlas.apply(sym.sprite());
-                lv = buffers.getBuffer(Sheets.cutoutBlockSheet()); // fetch again: a game item layer may have switched buffers
+                type = cardType();
             }
-            emit(lv, p, new Quad(new float[]{x0, y0, zf, x1, y0, zf, x1, y1, zf, x0, y1, zf},
-                    new float[]{0, 1, 1, 1, 1, 0, 0, 0}, 0, 0, 1), sprite, tint, light, overlay);
-            emit(lv, p, new Quad(new float[]{x0, y0, zb, x0, y1, zb, x1, y1, zb, x1, y0, zb},
-                    new float[]{0, 1, 0, 0, 1, 0, 1, 1}, 0, 0, -1), sprite, tint, light, overlay);
+            TextureAtlasSprite sp = sprite; // effectively final for the lambda
+            Quad front = new Quad(new float[]{x0, y0, zf, x1, y0, zf, x1, y1, zf, x0, y1, zf},
+                    new float[]{0, 1, 1, 1, 1, 0, 0, 0}, 0, 0, 1);
+            Quad rear = new Quad(new float[]{x0, y0, zb, x0, y1, zb, x1, y1, zb, x1, y0, zb},
+                    new float[]{0, 1, 0, 0, 1, 0, 1, 1}, 0, 0, -1);
+            draw(buffers, type, pose, (p, vc) -> {
+                emit(vc, p, front, sp, tint, light, overlay);
+                emit(vc, p, rear, sp, tint, light, overlay);
+            });
         }
     }
 
@@ -133,12 +145,16 @@ public final class LayeredItemRenderer {
      *              it extends toward -z) and rotated 180 degrees about Y through its center, so it shows the same picture
      * @return the z depth the layer occupies, so the next layer starts behind it in depth order
      */
-    private static float renderItemLayer(Item item, ItemLayer layer, PoseStack pose, MultiBufferSource buffers, int light, int overlay,
+    private static float renderItemLayer(Item item, ItemLayer layer, PoseStack pose,
+                                        MultiBufferSource buffers, int light, int overlay, // mc<=1.21.8
+                                        //SubmitNodeCollector buffers, int light, int overlay, // mc>=1.21.9
                                         float cx, float cy, float size, float zBase, boolean back) {
         ItemStack s = new ItemStack(item);
-        net.minecraft.client.renderer.entity.ItemRenderer ir = Minecraft.getInstance().getItemRenderer();
-        net.minecraft.client.resources.model.BakedModel model = ir.getModel(s, Minecraft.getInstance().level, null, 0);
-        boolean block = model.isGui3d();
+        net.minecraft.client.renderer.entity.ItemRenderer ir = Minecraft.getInstance().getItemRenderer(); // mc<=1.21.3
+        net.minecraft.client.resources.model.BakedModel model = ir.getModel(s, Minecraft.getInstance().level, null, 0); // mc<=1.21.3
+        boolean block = model.isGui3d(); // mc<=1.21.3
+        //ItemStackRenderState st = resolve(s); // mc>=1.21.4 (new state per layer and side: 1.21.9+ defers it by reference)
+        //boolean block = st.usesBlockLight(); // mc>=1.21.4
         boolean rotated = block && layer.isRotated();
         float depth;
         org.joml.Matrix3f flatNormal = null; // normal matrix of the unsquashed transform (rotated blocks only)
@@ -165,20 +181,23 @@ public final class LayeredItemRenderer {
             depth = zScale;
             pose.scale(size, size, zScale);
         }
-        if (block) { // cancel the GUI transform (iso rotation, scale, offset) so the front face looks at the viewer
-            net.minecraft.client.renderer.block.model.ItemTransform t = model.getTransforms().gui;
-            pose.scale(1f / t.scale.x(), 1f / t.scale.y(), 1f / t.scale.z());
-            pose.mulPose(new org.joml.Quaternionf().rotationXYZ(t.rotation.x() * ((float) Math.PI / 180f),
-                    t.rotation.y() * ((float) Math.PI / 180f), t.rotation.z() * ((float) Math.PI / 180f)).conjugate());
-            pose.translate(-t.translation.x(), -t.translation.y(), -t.translation.z());
-            if (flatNormal != null) { // normal of scale(1/s) is scale(s); the renderer renormalizes
-                flatNormal.scale(t.scale.x(), t.scale.y(), t.scale.z());
-                flatNormal.rotate(new org.joml.Quaternionf().rotationXYZ(t.rotation.x() * ((float) Math.PI / 180f),
-                        t.rotation.y() * ((float) Math.PI / 180f), t.rotation.z() * ((float) Math.PI / 180f)).conjugate());
-            }
-        }
+        // 1.21.4+ resolves the model with display context NONE (identity transform), so there is no GUI transform to cancel
+        if (block) { // cancel the GUI transform (iso rotation, scale, offset) so the front face looks at the viewer // mc<=1.21.3
+            net.minecraft.client.renderer.block.model.ItemTransform t = model.getTransforms().gui; // mc<=1.21.3
+            pose.scale(1f / t.scale.x(), 1f / t.scale.y(), 1f / t.scale.z()); // mc<=1.21.3
+            pose.mulPose(new org.joml.Quaternionf().rotationXYZ(t.rotation.x() * ((float) Math.PI / 180f), // mc<=1.21.3
+                    t.rotation.y() * ((float) Math.PI / 180f), t.rotation.z() * ((float) Math.PI / 180f)).conjugate()); // mc<=1.21.3
+            pose.translate(-t.translation.x(), -t.translation.y(), -t.translation.z()); // mc<=1.21.3
+            if (flatNormal != null) { // normal of scale(1/s) is scale(s); the renderer renormalizes // mc<=1.21.3
+                flatNormal.scale(t.scale.x(), t.scale.y(), t.scale.z()); // mc<=1.21.3
+                flatNormal.rotate(new org.joml.Quaternionf().rotationXYZ(t.rotation.x() * ((float) Math.PI / 180f), // mc<=1.21.3
+                        t.rotation.y() * ((float) Math.PI / 180f), t.rotation.z() * ((float) Math.PI / 180f)).conjugate()); // mc<=1.21.3
+            } // mc<=1.21.3
+        } // mc<=1.21.3
         if (flatNormal != null) pose.last().normal().set(flatNormal);
-        ir.renderStatic(s, ItemDisplayContext.GUI, light, overlay, pose, buffers, Minecraft.getInstance().level, 0);
+        ir.renderStatic(s, ItemDisplayContext.GUI, light, overlay, pose, buffers, Minecraft.getInstance().level, 0); // mc<=1.21.3
+        //st.render(pose, buffers, light, overlay); // mc>=1.21.4 mc<=1.21.8
+        //st.submit(pose, buffers, light, overlay, 0); // mc>=1.21.9
         pose.popPose();
         return depth;
     }
@@ -188,9 +207,48 @@ public final class LayeredItemRenderer {
      * @return true if the item has a 3D GUI model (blocks), i.e. its layer can be rotated. Client only.
      */
     public static boolean isGui3d(Item item) {
-        Minecraft mc = Minecraft.getInstance();
-        return mc.getItemRenderer().getModel(new ItemStack(item), mc.level, null, 0).isGui3d();
+        Minecraft mc = Minecraft.getInstance(); // mc<=1.21.3
+        return mc.getItemRenderer().getModel(new ItemStack(item), mc.level, null, 0).isGui3d(); // mc<=1.21.3
+        //return resolve(new ItemStack(item)).usesBlockLight(); // mc>=1.21.4
     }
+
+    /** Resolves the model of a nested game item without display transform, into a fresh render state. */
+    //private static ItemStackRenderState resolve(ItemStack s) { // mc>=1.21.4
+        //ItemStackRenderState st = new ItemStackRenderState(); // mc>=1.21.4
+        //Minecraft mc = Minecraft.getInstance(); // mc>=1.21.4
+        //mc.getItemModelResolver().updateForTopItem(st, s, ItemDisplayContext.NONE, false, mc.level, null, 0); // mc>=1.21.4 mc<=1.21.4
+        //mc.getItemModelResolver().updateForTopItem(st, s, ItemDisplayContext.NONE, mc.level, null, 0); // mc>=1.21.5
+        //return st; // mc>=1.21.4
+    //} // mc>=1.21.4
+
+    /** Atlas the card and symbol sprites are looked up in. */
+    private static Function<ResourceLocation, TextureAtlasSprite> atlas() { // mc<=1.21.10
+    //private static Function<Identifier, TextureAtlasSprite> atlas() { // mc>=1.21.11
+        return Minecraft.getInstance().getTextureAtlas(TextureAtlas.LOCATION_BLOCKS); // mc<=1.21.8
+        //return Minecraft.getInstance().getAtlasManager().getAtlasOrThrow(net.minecraft.data.AtlasIds.BLOCKS)::getSprite; // mc>=1.21.9
+    }
+
+    private static RenderType cardType() {
+        return Sheets.cutoutBlockSheet(); // mc<=26.1
+        //return Sheets.cutoutBlockItemSheet(); // mc>=26.2
+    }
+
+    private static RenderType dynamicType(ResourceLocation tex) { // mc<=1.21.10
+    //private static RenderType dynamicType(Identifier tex) { // mc>=1.21.11
+        return RenderType.entityCutoutNoCull(tex); // mc<=1.21.10
+        //return RenderTypes.entityCutoutNoCull(tex); // mc>=1.21.11 mc<=1.21.11
+        //return RenderTypes.entityCutout(tex); // mc>=26.1
+    }
+
+    /** Runs {@code geometry} with the vertex consumer of {@code type}, drawn with the current pose of {@code pose}. */
+    private static void draw(MultiBufferSource buffers, RenderType type, PoseStack pose, // mc<=1.21.8
+                             BiConsumer<PoseStack.Pose, VertexConsumer> geometry) { // mc<=1.21.8
+        geometry.accept(pose.last(), buffers.getBuffer(type)); // mc<=1.21.8
+    } // mc<=1.21.8
+    //private static void draw(SubmitNodeCollector buffers, RenderType type, PoseStack pose, // mc>=1.21.9
+                             //BiConsumer<PoseStack.Pose, VertexConsumer> geometry) { // mc>=1.21.9
+        //buffers.submitCustomGeometry(pose, type, geometry::accept); // mc>=1.21.9
+    //} // mc>=1.21.9
 
     /**
      * The canvas of a base item: bounding box of the non-transparent pixels of its card texture, computed once per
@@ -202,9 +260,7 @@ public final class LayeredItemRenderer {
      */
     public static float[] canvas(LayeredLookRegistry.BaseItem base) {
         if (base.canvas() != null) return base.canvas();
-        Function<ResourceLocation, TextureAtlasSprite> atlas =
-                Minecraft.getInstance().getTextureAtlas(TextureAtlas.LOCATION_BLOCKS);
-        return canvas(atlas.apply(base.cardSprite()));
+        return canvas(atlas().apply(base.cardSprite()));
     }
 
     private static float[] canvas(TextureAtlasSprite sprite) {

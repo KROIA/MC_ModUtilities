@@ -83,7 +83,8 @@ public class LayeredLookTests extends TestSuite {
     }
 
     private TestResult dynamicSymbols() {
-        net.minecraft.resources.ResourceLocation tex = net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("mutest", "dyn/a");
+        net.minecraft.resources.ResourceLocation tex = net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("mutest", "dyn/a"); // mc<=1.21.10
+        //net.minecraft.resources.Identifier tex = net.minecraft.resources.Identifier.fromNamespaceAndPath("mutest", "dyn/a"); // mc>=1.21.11
         LayeredLookRegistry.registerDynamicSymbol("mutest:a", tex);
         LayeredLookRegistry.registerDynamicSymbol("mutest:b", tex);
         try {

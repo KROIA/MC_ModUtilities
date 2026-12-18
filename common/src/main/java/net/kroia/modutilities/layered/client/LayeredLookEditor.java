@@ -542,7 +542,8 @@ public class LayeredLookEditor extends GuiElement {
             }
         }
         /** Edge length of a registered dynamic texture; 16 while it is missing or not a DynamicTexture. */
-        private static int textureSize(net.minecraft.resources.ResourceLocation loc) {
+        private static int textureSize(net.minecraft.resources.ResourceLocation loc) { // mc<=1.21.10
+        //private static int textureSize(net.minecraft.resources.Identifier loc) { // mc>=1.21.11
             var tex = Minecraft.getInstance().getTextureManager().getTexture(loc);
             if (tex instanceof net.minecraft.client.renderer.texture.DynamicTexture dt && dt.getPixels() != null) {
                 return Math.max(1, dt.getPixels().getWidth());

@@ -31,7 +31,8 @@ public class LayeredLookGameTests extends TestSuite {
         net.minecraft.world.item.Item item = net.minecraft.world.item.Items.STICK;
         LayeredLook resolved = new LayeredLook(List.of(new ItemLayer("a:resolved", 0xFFFFFFFF)), 0xFF112233);
         LayeredLook stored = new LayeredLook(List.of(new ItemLayer("a:stored", 0xFFFFFFFF)));
-        LayeredLookRegistry.registerBase(() -> item, net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("mutest", "item/card"),
+        LayeredLookRegistry.registerBase(() -> item, net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("mutest", "item/card"), // mc<=1.21.10
+        //LayeredLookRegistry.registerBase(() -> item, net.minecraft.resources.Identifier.fromNamespaceAndPath("mutest", "item/card"), // mc>=1.21.11
                 s -> resolved, null);
         try {
             net.minecraft.world.item.ItemStack plain = new net.minecraft.world.item.ItemStack(item);

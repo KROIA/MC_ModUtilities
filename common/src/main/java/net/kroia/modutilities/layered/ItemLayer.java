@@ -6,7 +6,8 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.ResourceLocation; // mc<=1.21.10
+//import net.minecraft.resources.Identifier; // mc>=1.21.11
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 
@@ -82,9 +83,11 @@ public record ItemLayer(String symbol, String item, int tint, boolean small, int
     /** @return the game item of an item layer, or {@code null} if this is no item layer or the name is unknown */
     public Item itemOrNull() {
         if (item.isEmpty()) return null;
-        ResourceLocation id = ResourceLocation.tryParse(item);
+        ResourceLocation id = ResourceLocation.tryParse(item); // mc<=1.21.10
+        //Identifier id = Identifier.tryParse(item); // mc>=1.21.11
         if (id == null) return null;
-        Item i = BuiltInRegistries.ITEM.get(id);
+        Item i = BuiltInRegistries.ITEM.get(id); // mc<=1.21.1
+        //Item i = BuiltInRegistries.ITEM.getValue(id); // mc>=1.21.2
         return i == Items.AIR ? null : i;
     }
 

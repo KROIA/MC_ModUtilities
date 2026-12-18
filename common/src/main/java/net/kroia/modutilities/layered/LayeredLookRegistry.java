@@ -5,7 +5,8 @@ import dev.architectury.registry.registries.RegistrySupplier;
 import net.kroia.modutilities.ModUtilitiesMod;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.ResourceLocation; // mc<=1.21.10
+//import net.minecraft.resources.Identifier; // mc>=1.21.11
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
@@ -26,9 +27,12 @@ import java.util.function.Supplier;
  *   <li>register base items that carry a {@link LayeredLook} ({@link #registerBase}), and</li>
  *   <li>register symbol texture sets ({@link #registerSymbols}) that layers can reference.</li>
  * </ul>
- * Both calls belong into the mod's common init (before the client starts). The base item's model must be
- * {@code "parent": "minecraft:builtin/entity"}; the loader hooks of ModUtilities attach the shared
+ * Both calls belong into the mod's common init (before the client starts). Up to Minecraft 1.21.3 the base item's
+ * model must be {@code "parent": "minecraft:builtin/entity"}; the loader hooks of ModUtilities attach the shared
  * renderer ({@link net.kroia.modutilities.layered.client.LayeredItemRenderer}) to every registered base item.
+ * From 1.21.4 the item definition {@code assets/<ns>/items/<item>.json} selects the renderer instead:
+ * {@code {"model":{"type":"minecraft:special","base":"<ns>:item/<base>","model":{"type":"modutilities:layered"}}}};
+ * the base model must not be {@code builtin/entity}.
  * The look is stored in the data component {@link #COMPONENT}, which is saved and synced with the stack.
  */
 public final class LayeredLookRegistry {
@@ -69,19 +73,24 @@ public final class LayeredLookRegistry {
      * @param canvas     optional drawing area override {@code {left, top, right, bottom}} as 0..1 fractions of the
      *                   card sprite (y from the top); {@code null} = bounding box of the opaque card pixels
      */
-    public record BaseItem(Supplier<? extends Item> item, ResourceLocation cardSprite, List<LayerSlot> slots,
+    public record BaseItem(Supplier<? extends Item> item, ResourceLocation cardSprite, List<LayerSlot> slots, // mc<=1.21.10
+    //public record BaseItem(Supplier<? extends Item> item, Identifier cardSprite, List<LayerSlot> slots, // mc>=1.21.11
                            @Nullable Function<ItemStack, LayeredLook> lookResolver,
-                           @Nullable Function<ItemStack, ResourceLocation> cardSpriteResolver,
+                           @Nullable Function<ItemStack, ResourceLocation> cardSpriteResolver, // mc<=1.21.10
+                           //@Nullable Function<ItemStack, Identifier> cardSpriteResolver, // mc>=1.21.11
                            @Nullable float[] canvas) {
         /** Base item without resolvers (look comes from the stack component). */
-        public BaseItem(Supplier<? extends Item> item, ResourceLocation cardSprite, List<LayerSlot> slots) {
+        public BaseItem(Supplier<? extends Item> item, ResourceLocation cardSprite, List<LayerSlot> slots) { // mc<=1.21.10
+        //public BaseItem(Supplier<? extends Item> item, Identifier cardSprite, List<LayerSlot> slots) { // mc>=1.21.11
             this(item, cardSprite, slots, null, null, null);
         }
 
         /** Base item with resolvers and the computed canvas. */
-        public BaseItem(Supplier<? extends Item> item, ResourceLocation cardSprite, List<LayerSlot> slots,
+        public BaseItem(Supplier<? extends Item> item, ResourceLocation cardSprite, List<LayerSlot> slots, // mc<=1.21.10
+        //public BaseItem(Supplier<? extends Item> item, Identifier cardSprite, List<LayerSlot> slots, // mc>=1.21.11
                         @Nullable Function<ItemStack, LayeredLook> lookResolver,
-                        @Nullable Function<ItemStack, ResourceLocation> cardSpriteResolver) {
+                        @Nullable Function<ItemStack, ResourceLocation> cardSpriteResolver) { // mc<=1.21.10
+                        //@Nullable Function<ItemStack, Identifier> cardSpriteResolver) { // mc>=1.21.11
             this(item, cardSprite, slots, lookResolver, cardSpriteResolver, null);
         }
     }
@@ -94,7 +103,8 @@ public final class LayeredLookRegistry {
      * @param texture file texture used by the editor grid ({@code namespace:textures/item/<folder>/<name>.png});
      *                for a dynamic symbol the location of a registered {@code DynamicTexture}, also drawn by the renderer
      */
-    public record Symbol(String id, ResourceLocation sprite, ResourceLocation texture) {
+    public record Symbol(String id, ResourceLocation sprite, ResourceLocation texture) { // mc<=1.21.10
+    //public record Symbol(String id, Identifier sprite, Identifier texture) { // mc>=1.21.11
         /** @return true for a runtime symbol ({@link #registerDynamicSymbol}): no atlas sprite, drawn from {@link #texture()} */
         public boolean isDynamic() {
             return sprite == null;
@@ -103,6 +113,17 @@ public final class LayeredLookRegistry {
 
     private static final List<BaseItem> BASES = new ArrayList<>();
     private static final Map<String, Symbol> SYMBOLS = new LinkedHashMap<>();
+    /**
+     * Bumped by every symbol registration change; part of the item-model argument of the 1.21.4+ renderer so cached GUI icons
+     * are redrawn. ponytail: the card sprite resolved per stack is not in that key (a resolver switching sprites without a
+     * stack change keeps a stale icon until the next resource reload); add it if a dependent needs that.
+     */
+    private static volatile int symbolVersion;
+
+    /** @return counter that changes whenever a symbol is registered or removed */
+    public static int symbolVersion() {
+        return symbolVersion;
+    }
 
     /** Registers the data component; called once by {@link ModUtilitiesMod#init()}. */
     public static void init() {
@@ -115,7 +136,8 @@ public final class LayeredLookRegistry {
      * @param item       supplier of the item
      * @param cardSprite blocks-atlas sprite of the card
      */
-    public static void registerBase(Supplier<? extends Item> item, ResourceLocation cardSprite) {
+    public static void registerBase(Supplier<? extends Item> item, ResourceLocation cardSprite) { // mc<=1.21.10
+    //public static void registerBase(Supplier<? extends Item> item, Identifier cardSprite) { // mc>=1.21.11
         registerBase(item, cardSprite, DEFAULT_SLOTS);
     }
 
@@ -126,7 +148,8 @@ public final class LayeredLookRegistry {
      * @param cardSprite blocks-atlas sprite of the card
      * @param slots      placement per layer index; shorter lists are padded with {@link #DEFAULT_SLOTS}
      */
-    public static synchronized void registerBase(Supplier<? extends Item> item, ResourceLocation cardSprite, List<LayerSlot> slots) {
+    public static synchronized void registerBase(Supplier<? extends Item> item, ResourceLocation cardSprite, List<LayerSlot> slots) { // mc<=1.21.10
+    //public static synchronized void registerBase(Supplier<? extends Item> item, Identifier cardSprite, List<LayerSlot> slots) { // mc>=1.21.11
         List<LayerSlot> padded = new ArrayList<>(slots);
         while (padded.size() < LayeredLook.MAX_LAYERS) padded.add(DEFAULT_SLOTS.get(padded.size()));
         BASES.add(new BaseItem(item, cardSprite, List.copyOf(padded)));
@@ -141,9 +164,11 @@ public final class LayeredLookRegistry {
      *                           carries the component itself (editor previews)
      * @param cardSpriteResolver per-stack card sprite, or {@code null}
      */
-    public static synchronized void registerBase(Supplier<? extends Item> item, ResourceLocation cardSprite,
+    public static synchronized void registerBase(Supplier<? extends Item> item, ResourceLocation cardSprite, // mc<=1.21.10
+    //public static synchronized void registerBase(Supplier<? extends Item> item, Identifier cardSprite, // mc>=1.21.11
                                                  @Nullable Function<ItemStack, LayeredLook> lookResolver,
-                                                 @Nullable Function<ItemStack, ResourceLocation> cardSpriteResolver) {
+                                                 @Nullable Function<ItemStack, ResourceLocation> cardSpriteResolver) { // mc<=1.21.10
+                                                 //@Nullable Function<ItemStack, Identifier> cardSpriteResolver) { // mc>=1.21.11
         BASES.add(new BaseItem(item, cardSprite, DEFAULT_SLOTS, lookResolver, cardSpriteResolver, null));
     }
 
@@ -152,9 +177,11 @@ public final class LayeredLookRegistry {
      *
      * @param canvas {@code {left, top, right, bottom}} as 0..1 fractions of the card sprite (y from the top), or {@code null}
      */
-    public static synchronized void registerBase(Supplier<? extends Item> item, ResourceLocation cardSprite,
+    public static synchronized void registerBase(Supplier<? extends Item> item, ResourceLocation cardSprite, // mc<=1.21.10
+    //public static synchronized void registerBase(Supplier<? extends Item> item, Identifier cardSprite, // mc>=1.21.11
                                                  @Nullable Function<ItemStack, LayeredLook> lookResolver,
-                                                 @Nullable Function<ItemStack, ResourceLocation> cardSpriteResolver,
+                                                 @Nullable Function<ItemStack, ResourceLocation> cardSpriteResolver, // mc<=1.21.10
+                                                 //@Nullable Function<ItemStack, Identifier> cardSpriteResolver, // mc>=1.21.11
                                                  @Nullable float[] canvas) {
         BASES.add(new BaseItem(item, cardSprite, DEFAULT_SLOTS, lookResolver, cardSpriteResolver, canvas));
     }
@@ -166,17 +193,21 @@ public final class LayeredLookRegistry {
      * @param id             symbol id, {@code namespace:name}
      * @param dynamicTexture location the owning mod registered the texture under
      */
-    public static synchronized void registerDynamicSymbol(String id, ResourceLocation dynamicTexture) {
+    public static synchronized void registerDynamicSymbol(String id, ResourceLocation dynamicTexture) { // mc<=1.21.10
+    //public static synchronized void registerDynamicSymbol(String id, Identifier dynamicTexture) { // mc>=1.21.11
+        symbolVersion++;
         SYMBOLS.put(id, new Symbol(id, null, dynamicTexture));
     }
 
     /** Removes the symbol with this id (static or dynamic); unknown ids are ignored. */
     public static synchronized void unregisterSymbol(String id) {
+        symbolVersion++;
         SYMBOLS.remove(id);
     }
 
     /** Removes all dynamic symbols whose id starts with {@code namespace + ":"}; static symbols stay. */
     public static synchronized void unregisterSymbols(String namespace) {
+        symbolVersion++;
         SYMBOLS.values().removeIf(s -> s.isDynamic() && s.id().startsWith(namespace + ":"));
     }
 
@@ -190,10 +221,13 @@ public final class LayeredLookRegistry {
      * @param names     symbol names, in display order
      */
     public static synchronized void registerSymbols(String namespace, String folder, List<String> names) {
+        symbolVersion++;
         for (String n : names) {
             SYMBOLS.put(namespace + ":" + n, new Symbol(namespace + ":" + n,
-                    ResourceLocation.fromNamespaceAndPath(namespace, "item/" + folder + "/" + n),
-                    ResourceLocation.fromNamespaceAndPath(namespace, "textures/item/" + folder + "/" + n + ".png")));
+                    ResourceLocation.fromNamespaceAndPath(namespace, "item/" + folder + "/" + n), // mc<=1.21.10
+                    //Identifier.fromNamespaceAndPath(namespace, "item/" + folder + "/" + n), // mc>=1.21.11
+                    ResourceLocation.fromNamespaceAndPath(namespace, "textures/item/" + folder + "/" + n + ".png"))); // mc<=1.21.10
+                    //Identifier.fromNamespaceAndPath(namespace, "textures/item/" + folder + "/" + n + ".png"))); // mc>=1.21.11
         }
     }
 
