@@ -64,8 +64,10 @@ public class SlaveServerClient {
         SLAVE_ID_ALREADY_USED,
         /** The slave runs a different Minecraft version than the master. */
         MC_VERSION_MISMATCH,
-        /** The slave's server uid belongs to the master or another known slave (copied world). Keep this constant last: the wire format is ordinal-based. */
-        DUPLICATE_SERVER_UID
+        /** The slave's server uid belongs to the master or another known slave (copied world). The wire format is ordinal-based: append new constants only. */
+        DUPLICATE_SERVER_UID,
+        /** A mod registered with {@code MultiServerManager.requireMatchingVersion} is missing or has another version on the slave. Append new constants after this one. */
+        MOD_VERSION_MISMATCH
     }
 
 
@@ -207,7 +209,7 @@ public class SlaveServerClient {
                 // Immediately authenticate with the master
                 IServerIdentity identity = MultiServerManager.getIdentity();
                 sendToMaster(new HandshakePayload(serverId, sharedSecret, HandshakePayload.localMcVersion(),
-                        identity != null ? identity.serverUid() : null));
+                        identity != null ? identity.serverUid() : null, MultiServerManager.requiredVersions()));
             } else {
                 connectFailed(future.cause());
             }
@@ -433,7 +435,7 @@ public class SlaveServerClient {
         switch(state)
         {
             case ConnectionEstablishState.SUCCESS ->  {
-                info("Master accepts connection");
+                info("Master accepts connection"); // autotest run_matrix waits for this line
                 linkEstablished = true;
                 try {
                     onConnectionAccepted.run();
@@ -442,7 +444,7 @@ public class SlaveServerClient {
                 }
             }
             case ConnectionEstablishState.INVALID_SHARED_SECRET -> {
-                info("Can't connect to master. The shared secret does not match wit the secret from the server.");
+                warn("Can't connect to master. The shared secret does not match wit the secret from the server.");
                 try {
                     onConnectionFailed.accept(state);
                 }catch (Exception e) {
@@ -450,7 +452,7 @@ public class SlaveServerClient {
                 }
             }
             case ConnectionEstablishState.SLAVE_ID_ALREADY_USED -> {
-                info("Can't connect to master. A slave with the same slave ID: '"+getServerID()+"' is already connected to the master.");
+                warn("Can't connect to master. A slave with the same slave ID: '"+getServerID()+"' is already connected to the master.");
                 try {
                     onConnectionFailed.accept(state);
                 }catch (Exception e) {
@@ -458,7 +460,16 @@ public class SlaveServerClient {
                 }
             }
             case ConnectionEstablishState.MC_VERSION_MISMATCH -> {
-                info("Can't connect to master. The master runs a different Minecraft version than this server ("+HandshakePayload.localMcVersion()+"). See the master log for its version.");
+                warn("Can't connect to master. The master runs a different Minecraft version than this server ("+HandshakePayload.localMcVersion()+"). See the master log for its version.");
+                try {
+                    onConnectionFailed.accept(state);
+                }catch (Exception e) {
+                    error("Failed to call callback: onConnectionFailed. Reason: "+e.getMessage(),e);
+                }
+            }
+            case ConnectionEstablishState.MOD_VERSION_MISMATCH -> {
+                error("Can't connect to master. A mod version differs from the master; see the master's log for the mod and its version, then update that mod on this server. Registered here: "
+                        +MultiServerManager.requiredVersions());
                 try {
                     onConnectionFailed.accept(state);
                 }catch (Exception e) {
@@ -466,7 +477,7 @@ public class SlaveServerClient {
                 }
             }
             case ConnectionEstablishState.DUPLICATE_SERVER_UID -> {
-                info("Can't connect to master. The master already knows this server's uid from another server (copied world?). "
+                warn("Can't connect to master. The master already knows this server's uid from another server (copied world?). "
                         +"Delete data/ModUtilities/server_identity.json in the copied world to give it a new uid.");
                 try {
                     onConnectionFailed.accept(state);
