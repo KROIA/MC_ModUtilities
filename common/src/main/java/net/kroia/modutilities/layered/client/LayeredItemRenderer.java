@@ -161,7 +161,8 @@ public final class LayeredItemRenderer {
         float depth0 = ITEM_DEPTH; // both branches use it
         pose.pushPose();
         pose.translate(cx, cy, back ? Z_BACK + Z_FRONT - zBase - depth0 / 2f : zBase + depth0 / 2f); // rests on the previous layer
-        if (back) pose.mulPose(new org.joml.Quaternionf().rotationY((float) Math.PI));
+        //if (back) pose.mulPose(new org.joml.Quaternionf().rotationY((float) Math.PI)); // mc<=26.2
+        if (back) pose.rotate(new org.joml.Quaternionf().rotationY((float) Math.PI)); // mc>=26.3
         if (rotated) {
             org.joml.Quaternionf q = new org.joml.Quaternionf().rotationXYZ((float) Math.toRadians(layer.rx()),
                     (float) Math.toRadians(layer.ry()), (float) Math.toRadians(layer.rz()));
@@ -175,7 +176,8 @@ public final class LayeredItemRenderer {
             // caller's normal matrix (hand, frame, camera) times the rotation, without the z squash
             flatNormal = new org.joml.Matrix3f(pose.last().normal()).rotate(q);
             pose.scale(k, k, depth / ez); // PoseStack post-multiplies: this squashes z of the already rotated vertices
-            pose.mulPose(q);
+            //pose.mulPose(q); // mc<=26.2
+            pose.rotate(q); // mc>=26.3
         } else {
             float zScale = ITEM_DEPTH; // flat slab: front face only is visible anyway
             depth = zScale;
