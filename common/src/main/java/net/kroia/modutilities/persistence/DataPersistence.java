@@ -1,5 +1,6 @@
 package net.kroia.modutilities.persistence;
 
+import net.kroia.modutilities.ModUtilitiesMod;
 import net.kroia.modutilities.NbtCompat;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -89,14 +90,14 @@ public class DataPersistence {
     }
 
 
-    public Consumer<String> errorLogger = System.err::println;
-    public Consumer<String> warnLogger = System.out::println;
+    public Consumer<String> errorLogger = ModUtilitiesMod.LOGGER::error;
+    public Consumer<String> warnLogger = ModUtilitiesMod.LOGGER::warn;
     public BiConsumer<String, Throwable> errorLoggerThrowable = (error, throwable) -> {
         if (errorLogger != null) {
             errorLogger.accept(error + "\nError: " + throwable.getMessage() + "\n" + Arrays.toString(throwable.getStackTrace()));
         }
     };
-    public Consumer<String> debugLogger = System.out::println;
+    public Consumer<String> debugLogger = ModUtilitiesMod.LOGGER::debug;
 
     private final Gson GSON;
     private Path relativeSavePath;

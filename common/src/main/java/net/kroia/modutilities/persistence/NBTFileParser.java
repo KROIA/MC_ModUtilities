@@ -31,14 +31,14 @@ public class NBTFileParser {
         COMPRESSED, UNCOMPRESSED
     }
 
-    public Consumer<String> errorLogger = System.err::println;
-    public Consumer<String> warnLogger = System.out::println;
+    public Consumer<String> errorLogger = ModUtilitiesMod.LOGGER::error;
+    public Consumer<String> warnLogger = ModUtilitiesMod.LOGGER::warn;
     public BiConsumer<String, Throwable> errorLoggerThrowable = (error, throwable) -> {
         if (errorLogger != null) {
             errorLogger.accept(error + "\nError: " + throwable.getMessage() + "\n" + Arrays.toString(throwable.getStackTrace()));
         }
     };
-    public Consumer<String> debugLogger = System.out::println;
+    public Consumer<String> debugLogger = ModUtilitiesMod.LOGGER::debug;
     private final NbtFormat nbtFormat;
     private static long MAX_NBT_SIZE = 2_097_152L; // 2 MB
 
