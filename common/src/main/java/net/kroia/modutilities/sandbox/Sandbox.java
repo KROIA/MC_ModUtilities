@@ -21,6 +21,8 @@ import net.kroia.modutilities.testing.tests.CreativeTabTests;
 import net.kroia.modutilities.testing.tests.EventTests;
 import net.kroia.modutilities.testing.tests.GuiLogicTests;
 import net.kroia.modutilities.testing.tests.ParserTests;
+import net.kroia.modutilities.testing.tests.LayeredLookGameTests;
+import net.kroia.modutilities.testing.tests.LayeredLookTests;
 import net.kroia.modutilities.testing.tests.PersistenceTests;
 import net.kroia.modutilities.testing.tests.NetworkingTests;
 import net.kroia.modutilities.testing.tests.SettingsTests;
@@ -405,6 +407,8 @@ public class Sandbox {
             TestRegistry.register(new net.kroia.modutilities.testing.tests.GuiWidgetTests());
         }
         TestRegistry.register(new ParserTests());
+        TestRegistry.register(new LayeredLookTests());
+        TestRegistry.register(new LayeredLookGameTests());
         TestRegistry.register(new PersistenceTests());
         TestRegistry.register(new SettingsTests());
         TestRegistry.register(new NetworkingTests());
