@@ -60,7 +60,7 @@ public class ClientPlayerUtilities {
         if (Minecraft.getInstance().player != null) {
             PlayerCompat.sendMessage(Minecraft.getInstance().player, Component.literal(message), false);
         } else {
-            System.out.println(message);
+            ModUtilitiesMod.LOGGER.info(message);
         }
     }
 }

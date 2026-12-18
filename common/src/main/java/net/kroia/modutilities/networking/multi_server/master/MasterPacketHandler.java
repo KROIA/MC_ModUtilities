@@ -129,6 +129,22 @@ public class MasterPacketHandler extends SimpleChannelInboundHandler<Payload> {
                     return;
                 }
 
+                for (var required : MultiServerManager.requiredVersions().entrySet()) {
+                    String slaveVersion = hs.modVersions().get(required.getKey());
+                    if (required.getValue().equals(slaveVersion))
+                        continue;
+                    HandshakeResultPayload response = new HandshakeResultPayload(SlaveServerClient.ConnectionEstablishState.MOD_VERSION_MISMATCH);
+                    warn("Rejected connection from '"+hs.serverId()+"' ("+resolveRemoteAddress(ctx)+") - "+response.result()
+                            +": mod '"+required.getKey()+"' is '"+(slaveVersion == null ? "missing" : slaveVersion)
+                            +"' on the slave, '"+required.getValue()+"' on the master");
+                    Channel channel = ctx.channel();
+                    if (channel != null && channel.isActive()) {
+                        channel.writeAndFlush(response);
+                    }
+                    ctx.close();
+                    return;
+                }
+
                 if(masterTCPServer.getConnectedSlaveIDs().contains(hs.serverId())) {
                     HandshakeResultPayload response = new HandshakeResultPayload(SlaveServerClient.ConnectionEstablishState.SLAVE_ID_ALREADY_USED);
                     warn("Rejected connection from '"+hs.serverId()+"' ("+resolveRemoteAddress(ctx)+") - "+response.result());

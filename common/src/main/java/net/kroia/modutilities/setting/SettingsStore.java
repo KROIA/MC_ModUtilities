@@ -4,9 +4,12 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import net.kroia.modutilities.ModUtilitiesMod;
 import net.kroia.modutilities.setting.parser.CustomJsonParser;
 
 import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
 import java.util.List;
 
 /**
@@ -15,6 +18,8 @@ import java.util.List;
  * {@link CustomJsonParser} (if set) for non-Gson-friendly types.
  */
 public class SettingsStore {
+    private static final int SAVE_ATTEMPTS = 5;
+    private static final long SAVE_RETRY_MS = 50;
     private final Gson gson = new GsonBuilder().setPrettyPrinting().create();
 
 
@@ -41,9 +46,38 @@ public class SettingsStore {
     public void saveToFile(List<SettingsGroup> groups, File file) throws IOException {
         JsonElement json = toJson(groups);
 
-        try (Writer writer = new FileWriter(file)) {
-            gson.toJson(json, writer);
+        // BS-343: write to a temp file and move it over the target. Opening the target directly failed on Windows
+        // (error 1224) while another process had it memory-mapped.
+        Path target = file.toPath();
+        Path tmp = target.resolveSibling(file.getName() + ".tmp");
+        IOException last = null;
+        for (int attempt = 0; attempt < SAVE_ATTEMPTS; attempt++) {
+            try {
+                try (Writer writer = Files.newBufferedWriter(tmp, StandardCharsets.UTF_8)) {
+                    gson.toJson(json, writer);
+                }
+                try {
+                    Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+                } catch (AtomicMoveNotSupportedException e) {
+                    Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
+                }
+                return;
+            } catch (IOException e) {
+                last = e;
+                try {
+                    Thread.sleep(SAVE_RETRY_MS);
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
         }
+        try {
+            Files.deleteIfExists(tmp);
+        } catch (IOException ignored) {
+        }
+        ModUtilitiesMod.LOGGER.warn("[Settings] Could not save {}: {}", file, last == null ? "interrupted" : last.toString());
+        throw last != null ? last : new IOException("Interrupted while saving " + file);
     }
 
     /**
