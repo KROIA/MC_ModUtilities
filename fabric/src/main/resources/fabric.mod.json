@@ -17,7 +17,9 @@
     "main": [
       "net.kroia.fabric.ModUtilitiesFabric"
     ],
-    "client": [],
+    "client": [
+      "net.kroia.fabric.ModUtilitiesFabricClient"
+    ],
     "jei_mod_plugin": [
       "net.kroia.modutilities.gui.jei.ModUtilitiesJeiPlugin"
     ]
