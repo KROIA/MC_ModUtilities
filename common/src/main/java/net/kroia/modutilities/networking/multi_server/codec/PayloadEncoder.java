@@ -44,8 +44,13 @@ public class PayloadEncoder extends MessageToByteEncoder<Payload> {
                 writeString(out, hs.serverId());
                 writeString(out, hs.token());
                 writeString(out, hs.mcVersion());
-                if (hs.serverUid() != null)
-                    UUIDUtil.STREAM_CODEC.encode(out, hs.serverUid());
+                // The map trails the uid, so a missing uid is written as the nil uuid (decoded back to null).
+                if (hs.serverUid() != null || !hs.modVersions().isEmpty())
+                    UUIDUtil.STREAM_CODEC.encode(out, hs.serverUid() != null ? hs.serverUid() : new java.util.UUID(0L, 0L));
+                if (!hs.modVersions().isEmpty()) {
+                    out.writeShort(hs.modVersions().size());
+                    hs.modVersions().forEach((modId, version) -> { writeString(out, modId); writeString(out, version); });
+                }
             }
             case HandshakeResultPayload hr -> HandshakeResultPayload.STREAM_CODEC.encode(out, hr);
             case BroadcastPayload bc -> {
