@@ -48,12 +48,7 @@ public class PayloadDecoder extends ByteToMessageDecoder {
 
         Payload payload = switch (packetId)
         {
-            case PacketIds.HANDSHAKE -> new HandshakePayload(
-                    readString(in),  // serverId
-                    readString(in),  // token
-                    in.isReadable() ? readString(in) : "", // mcVersion, absent from older slaves
-                    in.isReadable() ? UUIDUtil.STREAM_CODEC.decode(in) : null // serverUid, absent from older slaves
-            );
+            case PacketIds.HANDSHAKE -> readHandshake(in);
             case PacketIds.HANDSHAKE_RESULT ->  HandshakeResultPayload.STREAM_CODEC.decode(in);
             case PacketIds.BROADCAST -> new BroadcastPayload(
                     readString(in),  // senderName
@@ -74,6 +69,20 @@ public class PayloadDecoder extends ByteToMessageDecoder {
         // One frame = one payload: drop fields appended by newer peers instead of decoding them as the next packet.
         in.skipBytes(in.readableBytes());
         out.add(payload); // passes decoded object to the next pipeline handler
+    }
+
+    private HandshakePayload readHandshake(ByteBuf in) {
+        String serverId = readString(in);
+        String token = readString(in);
+        String mcVersion = in.isReadable() ? readString(in) : ""; // absent from older slaves
+        java.util.UUID uid = in.isReadable() ? UUIDUtil.STREAM_CODEC.decode(in) : null; // absent from older slaves
+        if (uid != null && uid.getMostSignificantBits() == 0L && uid.getLeastSignificantBits() == 0L)
+            uid = null; // nil uuid = placeholder, see PayloadEncoder
+        java.util.Map<String, String> modVersions = new java.util.HashMap<>();
+        if (in.isReadable())
+            for (int i = in.readShort() & 0xFFFF; i > 0; i--)
+                modVersions.put(readString(in), readString(in));
+        return new HandshakePayload(serverId, token, mcVersion, uid, java.util.Map.copyOf(modVersions));
     }
 
     /**

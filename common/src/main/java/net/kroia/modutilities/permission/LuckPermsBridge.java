@@ -272,6 +272,7 @@ public final class LuckPermsBridge {
             if (api == null || api == subscribedTo)
                 return;
             subscribedTo = api;
+            ModUtilitiesMod.LOGGER.info("[LuckPerms] integration active: permission nodes are synced with LuckPerms");
             // Fired (async) after every user data invalidation: node edits, web editor, cross-server sync, login.
             api.getEventBus().subscribe(UserDataRecalculateEvent.class,
                     e -> queuedCheck(e.getUser().getUniqueId(), e.getData()));

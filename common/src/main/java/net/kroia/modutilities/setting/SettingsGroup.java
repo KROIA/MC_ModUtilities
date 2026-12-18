@@ -127,7 +127,7 @@ public class SettingsGroup {
      * Usage example:
      * <pre>
      * SettingsGroup settings = new SettingsGroup("ExampleSettings");
-     * settings.forEachSetting(s -&gt; System.out.println(" - " + s.get()));
+     * settings.forEachSetting(s -&gt; LOGGER.info(" - {}", s.get()));
      * </pre>
      */
     public void forEachSetting(java.util.function.Consumer<Setting<?>> action) {

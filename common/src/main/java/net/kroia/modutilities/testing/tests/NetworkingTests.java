@@ -127,6 +127,11 @@ public class NetworkingTests extends TestSuite {
         addTest("handshake_codec_roundtrip", this::testHandshakeCodecRoundtrip);
         addTest("handshake_mc_version_mismatch_rejected", this::testHandshakeMcVersionMismatchRejected);
         addTest("handshake_missing_uid_decodes_null", this::testHandshakeMissingUidDecodesNull);
+        addTest("handshake_mod_versions_roundtrip", this::testHandshakeModVersionsRoundtrip);
+        addTest("handshake_matching_mod_versions_accepted", this::testHandshakeMatchingModVersionsAccepted);
+        addTest("handshake_different_mod_version_rejected", this::testHandshakeDifferentModVersionRejected);
+        addTest("handshake_missing_mod_version_rejected", this::testHandshakeMissingModVersionRejected);
+        addTest("handshake_legacy_without_mod_versions_rejected", this::testHandshakeLegacyWithoutModVersionsRejected);
 
         // M1 server identity
         addTest("identity_file_roundtrip", this::testIdentityFileRoundtrip);
@@ -559,6 +564,64 @@ public class NetworkingTests extends TestSuite {
         if (channel.isOpen())
             return fail("Channel should be closed after a version mismatch");
         return pass("Mismatched Minecraft version is rejected and the channel closed");
+    }
+
+    private static final String TEST_MOD = "mv_test_mod";
+
+    /** Runs the master handler against a handshake whose mod versions are the master's registry plus {@code extra}; returns the first reply. */
+    private Object handshakeWithMods(String serverId, Map<String, String> extra, boolean legacy) {
+        MultiServerManager.requireMatchingVersion(TEST_MOD, "1.0");
+        try {
+            MasterTCPServer master = new MasterTCPServer(null, "secret", 0, () -> {}, e -> {}, id -> {}, id -> {});
+            EmbeddedChannel channel = new EmbeddedChannel(new MasterPacketHandler(null, master));
+            Map<String, String> mods = new HashMap<>(MultiServerManager.requiredVersions());
+            mods.remove(TEST_MOD);
+            mods.putAll(extra);
+            channel.writeInbound(new HandshakePayload(serverId, "secret", HandshakePayload.localMcVersion(), null,
+                    legacy ? Map.of() : mods));
+            Object response = channel.readOutbound();
+            channel.close();
+            return response;
+        } finally {
+            MultiServerManager.unrequireVersion(TEST_MOD);
+        }
+    }
+
+    private TestResult testHandshakeModVersionsRoundtrip() {
+        HandshakePayload sent = new HandshakePayload("server_a", "secret", "1.21.1", null, Map.of("a", "1.0", "b", "2.0"));
+        EmbeddedChannel encoder = new EmbeddedChannel(new PayloadEncoder());
+        EmbeddedChannel decoder = new EmbeddedChannel(new PayloadDecoder());
+        encoder.writeOutbound(sent);
+        decoder.writeInbound((ByteBuf) encoder.readOutbound());
+        return assertEquals("Mod versions (and the null uid before them) must survive the roundtrip", sent, decoder.readInbound());
+    }
+
+    private TestResult testHandshakeMatchingModVersionsAccepted() {
+        Object response = handshakeWithMods("mv_ok", Map.of(TEST_MOD, "1.0"), false);
+        if (!(response instanceof HandshakeResultPayload hr) || hr.result() != SlaveServerClient.ConnectionEstablishState.SUCCESS)
+            return fail("Expected SUCCESS, got " + response);
+        return pass("Matching mod versions connect");
+    }
+
+    private TestResult testHandshakeDifferentModVersionRejected() {
+        Object response = handshakeWithMods("mv_diff", Map.of(TEST_MOD, "0.9"), false);
+        if (!(response instanceof HandshakeResultPayload hr) || hr.result() != SlaveServerClient.ConnectionEstablishState.MOD_VERSION_MISMATCH)
+            return fail("Expected MOD_VERSION_MISMATCH, got " + response);
+        return pass("A differing mod version is refused");
+    }
+
+    private TestResult testHandshakeMissingModVersionRejected() {
+        Object response = handshakeWithMods("mv_missing", Map.of(), false);
+        if (!(response instanceof HandshakeResultPayload hr) || hr.result() != SlaveServerClient.ConnectionEstablishState.MOD_VERSION_MISMATCH)
+            return fail("Expected MOD_VERSION_MISMATCH, got " + response);
+        return pass("A missing mod entry is refused");
+    }
+
+    private TestResult testHandshakeLegacyWithoutModVersionsRejected() {
+        Object response = handshakeWithMods("mv_legacy", Map.of(), true);
+        if (!(response instanceof HandshakeResultPayload hr) || hr.result() != SlaveServerClient.ConnectionEstablishState.MOD_VERSION_MISMATCH)
+            return fail("Expected MOD_VERSION_MISMATCH, got " + response);
+        return pass("An old-format handshake without the map is refused");
     }
 
     private TestResult testHandshakeMissingUidDecodesNull() {
