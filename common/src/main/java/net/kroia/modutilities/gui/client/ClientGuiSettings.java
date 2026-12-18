@@ -20,10 +20,10 @@ import java.nio.file.Path;
  * { "gui": { "guiScale": 0 } }
  * </pre>
  * {@code guiScale}: 0 = auto (default): library screens ignore Minecraft's GUI scale and
- * use the largest scale that fits the window (what Minecraft's own "auto" GUI scale picks),
- * so they keep their size whatever the player's GUI scale is and adapt on window resize;
- * -1 = follow Minecraft's GUI scale; N &gt; 0 = N window pixels per GUI unit, capped to fit
- * the window.
+ * use the largest scale at which the screen's layout fits the window (MC's "auto" scale times
+ * the screen's own factor), so they adapt on window resize;
+ * -1 = follow Minecraft's GUI scale; N &gt; 0 = exactly N window pixels per GUI unit (whatever
+ * Minecraft's scale or the screen's own factor), capped to that maximum.
  * <p>
  * In every library screen (no text box focused) Ctrl + '+' / '-' step the scale and
  * Ctrl + '0' switches to auto (pressed again: follow Minecraft). The change applies live
@@ -76,7 +76,15 @@ public final class ClientGuiSettings extends ModSettings {
     static void applyTo(Gui target) {
         double mcScale = Minecraft.getInstance().getWindow().getGuiScale();
         target.setDisplayScaleFactor(mcScale);
-        target.setBaseGuiScale(Gui.fixedBaseGuiScale(setting(), maxScale(), mcScale));
+        int setting = setting();
+        if (setting < 0) {
+            target.setBaseGuiScale(1.0f);
+            return;
+        }
+        // The library setting is the final window pixels per GUI unit; the screen's own factor f
+        // (setGuiScale) is divided out again so effective = px whatever f or MC's scale is.
+        int px = Gui.pixelGuiScale(setting, maxScale(target), 1);
+        target.setBaseGuiScale((float) (px / (target.getRequestedGuiScale() * mcScale)));
     }
 
     private static int setting() {
@@ -84,11 +92,15 @@ public final class ClientGuiSettings extends ModSettings {
         return value == null ? 0 : value;
     }
 
-    /** @return what Minecraft's "auto" GUI scale picks for the current window */
-    private static int maxScale() {
+    /**
+     * @return the largest pixel scale at which the screen's layout still fits the window: the screen is
+     *         designed for the window area MC's "auto" scale leaves at its own factor f, i.e. {@code f * autoScale}
+     */
+    private static int maxScale(Gui target) {
         Minecraft mc = Minecraft.getInstance();
         Window window = mc.getWindow();
-        return window.calculateScale(0, mc.isEnforceUnicode());
+        int auto = window.calculateScale(0, mc.isEnforceUnicode());
+        return Math.max(1, Math.round(target.getRequestedGuiScale() * auto));
     }
 
     /**
@@ -99,12 +111,13 @@ public final class ClientGuiSettings extends ModSettings {
      *
      * @return {@code true} if the key was a scale shortcut
      */
-    static boolean handleScaleKey(int keyCode) {
+    static boolean handleScaleKey(int keyCode, Gui target) {
         if (!InputCompat.hasControlDown())
             return false;
         int current = setting();
-        int max = maxScale();
-        int mcScale = (int) Math.round(Minecraft.getInstance().getWindow().getGuiScale());
+        int max = maxScale(target);
+        // follow-Minecraft shows MC's scale in screen terms: px = mcScale * f
+        int mcScale = Math.max(1, Math.round((float) Minecraft.getInstance().getWindow().getGuiScale() * target.getRequestedGuiScale()));
         int next;
         switch (keyCode) {
             case InputConstants.KEY_EQUALS, InputConstants.KEY_ADD, InputConstants.KEY_RBRACKET ->

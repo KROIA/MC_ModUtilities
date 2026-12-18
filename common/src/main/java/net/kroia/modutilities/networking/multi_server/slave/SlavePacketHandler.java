@@ -90,6 +90,7 @@ public class SlavePacketHandler extends SimpleChannelInboundHandler<Payload> {
                     case SlaveServerClient.ConnectionEstablishState.INVALID_SHARED_SECRET,
                          SlaveServerClient.ConnectionEstablishState.SLAVE_ID_ALREADY_USED,
                          SlaveServerClient.ConnectionEstablishState.MC_VERSION_MISMATCH,
+                         SlaveServerClient.ConnectionEstablishState.MOD_VERSION_MISMATCH,
                          SlaveServerClient.ConnectionEstablishState.DUPLICATE_SERVER_UID:
                         ctx.close();
                         break;
@@ -98,7 +99,7 @@ public class SlavePacketHandler extends SimpleChannelInboundHandler<Payload> {
             }
             // Hub routed a string message to this server — display it to players
             case BroadcastPayload bc -> {
-                info("BroadcastPayload received from master: ["+bc.fromServer()+"] "+bc.senderName()+": "+bc.message());
+                ModUtilitiesMod.LOGGER.debug("[SlavePacketHandler]: BroadcastPayload received from master: [{}] {}: {}", bc.fromServer(), bc.senderName(), bc.message());
 
                 if (mcServer != null) {
                     // mcServer.execute() ensures we run on the MC main thread

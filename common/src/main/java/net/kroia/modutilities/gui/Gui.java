@@ -941,11 +941,11 @@ public class Gui {
         DropDownMenu open = openDropDown;
         if(open != null && open.getRoot() == this && open.clickOpenList(button))
         {
-            for(GuiElement element : elements)
+            for(GuiElement element : List.copyOf(elements))
                 element.mouseClickedInternal(button, false);
             return true;
         }
-        for(GuiElement element : elements)
+        for(GuiElement element : List.copyOf(elements))
         {
             if(element.mouseClickedInternal(button, true))
                 return true;
@@ -966,7 +966,7 @@ public class Gui {
     public boolean mouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY)
     {
         storeMousePos(mouseX, mouseY);
-        for(GuiElement element : elements)
+        for(GuiElement element : List.copyOf(elements))
         {
             if(element.mouseDraggedInternal(button, deltaX, deltaY))
                 return true;
@@ -985,7 +985,7 @@ public class Gui {
     public boolean mouseReleased(double mouseX, double mouseY, int button)
     {
         storeMousePos(mouseX, mouseY);
-        for(GuiElement element : elements)
+        for(GuiElement element : List.copyOf(elements))
         {
             if(element.mouseReleasedInternal(button,true))
                 return true;
@@ -1004,7 +1004,7 @@ public class Gui {
     public boolean mouseScrolled(double mouseX, double mouseY, double delta)
     {
         storeMousePos(mouseX, mouseY);
-        for(GuiElement element : elements)
+        for(GuiElement element : List.copyOf(elements))
         {
             if(element.mouseScrolledInternal(delta,true))
                 return true;
@@ -1022,7 +1022,7 @@ public class Gui {
      */
     public boolean keyPressed(int keyCode, int scanCode, int modifiers)
     {
-        for(GuiElement element : elements)
+        for(GuiElement element : List.copyOf(elements))
         {
             if(element.keyPressedInternal(keyCode, scanCode, modifiers))
                 return true;
@@ -1039,7 +1039,7 @@ public class Gui {
      */
     public boolean charTyped(char codePoint, int modifiers)
     {
-        for(GuiElement element : elements)
+        for(GuiElement element : List.copyOf(elements))
         {
             if(element.charTypedInternal(codePoint, modifiers))
                 return true;
