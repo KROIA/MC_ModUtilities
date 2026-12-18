@@ -31,7 +31,7 @@ import java.util.function.Function;
  * {@link #render} for every item registered through {@link LayeredLookRegistry#registerBase}.
  *
  * <p>Drawn in order: the card sprite of the base item (front + back quad plus per-pixel edge extrusion, like a
- * vanilla flat item, 1/16 thick, centered), then each layer as a tinted front/back decal (game items: front only) at the
+ * vanilla flat item, 1/16 thick, centered), then each layer as a tinted front/back decal (game items too, the back one rotated 180 degrees about Y) at the
  * canvas of the card (see {@link #canvas}). Generalizes BankSystem's two-layer share renderer to N layers.
  */
 public final class LayeredItemRenderer {
@@ -40,9 +40,9 @@ public final class LayeredItemRenderer {
     private static final float Z_BACK = 7.5f / 16.0f;
     private static final float Z_FRONT = 8.5f / 16.0f;
     /** Decal lift per layer off the card face, avoids z-fighting. */
-    private static final float DECAL_EPS = 0.002f;
+    private static final float DECAL_EPS = 0.0005f;
     /** Z thickness of a flat or unrotated block item layer; small so that later layers always sit in front of it. */
-    private static final float ITEM_DEPTH = 0.01f;
+    private static final float ITEM_DEPTH = 0.002f;
     /** Per-sprite canvas box, see {@link #canvas}. */
     private static final Map<TextureAtlasSprite, float[]> CANVAS = new WeakHashMap<>();
 
@@ -93,15 +93,15 @@ public final class LayeredItemRenderer {
             // area of the layer inside the canvas: whole box, or one of 9 positions of a half size box
             float[] area = ItemLayer.area(cv, layer.small(), layer.slot());
             float aw = area[2] - area[0], ah = area[3] - area[1], ax = area[0], ayBot = 1f - area[3];
-            float eps = (i + 1) * DECAL_EPS;
             zCursor += DECAL_EPS;
             if (gameItem != null) {
-                zCursor += renderItemLayer(gameItem, layer, pose, buffers, light, overlay, ax + aw / 2f, ayBot + ah / 2f,
-                        Math.min(aw, ah), zCursor);
+                float lcx = ax + aw / 2f, lcy = ayBot + ah / 2f, lsize = Math.min(aw, ah);
+                renderItemLayer(gameItem, layer, pose, buffers, light, overlay, lcx, lcy, lsize, zCursor, true);
+                zCursor += renderItemLayer(gameItem, layer, pose, buffers, light, overlay, lcx, lcy, lsize, zCursor, false);
                 continue;
             }
             float x0 = ax, x1 = ax + aw, y0 = ayBot, y1 = ayBot + ah;
-            float zf = zCursor, zb = Z_BACK - eps;
+            float zf = zCursor, zb = Z_BACK + Z_FRONT - zf; // mirror of the front z stack
             int tint = layer.tint() | 0xFF000000; // cutout shader: force opaque
             TextureAtlasSprite sprite = null; // null = dynamic symbol, raw UV 0..1
             VertexConsumer lv;
@@ -120,19 +120,21 @@ public final class LayeredItemRenderer {
     }
 
     /**
-     * Draws a game item once, front side only, centered at (cx, cy) (model space) with edge length {@code size}.
+     * Draws a game item centered at (cx, cy) (model space) with edge length {@code size}.
      * Block items (3D GUI models) get their GUI display transform cancelled so they face forward and are squashed
      * flat in z; flat items keep the plain GUI look. A block layer with a rotation ({@link ItemLayer#isRotated}) is
      * instead rotated around its center by rx/ry/rz and scaled so that its projection fits the area exactly (it never
-     * leaves the area, front side only), then squashed in z (after the rotation) to {@link #ITEM_DEPTH} so it lies
+     * leaves the area), then squashed in z (after the rotation) to {@link #ITEM_DEPTH} so it lies
      * pressed onto the card and does not stick out in hand, on the ground or in item frames (MU-203). The normals keep
      * the unsquashed rotation, so the face shading still looks like the full cube.
      *
      * @param zBase model-space z where the layer's back may start (everything below belongs to earlier layers)
+     * @param back  true = the copy for the back of the item: placed at the mirrored z ({@code Z_BACK + Z_FRONT - z}, so
+     *              it extends toward -z) and rotated 180 degrees about Y through its center, so it shows the same picture
      * @return the z depth the layer occupies, so the next layer starts behind it in depth order
      */
     private static float renderItemLayer(Item item, ItemLayer layer, PoseStack pose, MultiBufferSource buffers, int light, int overlay,
-                                        float cx, float cy, float size, float zBase) {
+                                        float cx, float cy, float size, float zBase, boolean back) {
         ItemStack s = new ItemStack(item);
         net.minecraft.client.renderer.entity.ItemRenderer ir = Minecraft.getInstance().getItemRenderer();
         net.minecraft.client.resources.model.BakedModel model = ir.getModel(s, Minecraft.getInstance().level, null, 0);
@@ -140,7 +142,10 @@ public final class LayeredItemRenderer {
         boolean rotated = block && layer.isRotated();
         float depth;
         org.joml.Matrix3f flatNormal = null; // normal matrix of the unsquashed transform (rotated blocks only)
+        float depth0 = ITEM_DEPTH; // both branches use it
         pose.pushPose();
+        pose.translate(cx, cy, back ? Z_BACK + Z_FRONT - zBase - depth0 / 2f : zBase + depth0 / 2f); // rests on the previous layer
+        if (back) pose.mulPose(new org.joml.Quaternionf().rotationY((float) Math.PI));
         if (rotated) {
             org.joml.Quaternionf q = new org.joml.Quaternionf().rotationXYZ((float) Math.toRadians(layer.rx()),
                     (float) Math.toRadians(layer.ry()), (float) Math.toRadians(layer.rz()));
@@ -153,13 +158,11 @@ public final class LayeredItemRenderer {
             depth = ITEM_DEPTH;
             // caller's normal matrix (hand, frame, camera) times the rotation, without the z squash
             flatNormal = new org.joml.Matrix3f(pose.last().normal()).rotate(q);
-            pose.translate(cx, cy, zBase + depth / 2f); // rests on the previous layer
             pose.scale(k, k, depth / ez); // PoseStack post-multiplies: this squashes z of the already rotated vertices
             pose.mulPose(q);
         } else {
             float zScale = ITEM_DEPTH; // flat slab: front face only is visible anyway
             depth = zScale;
-            pose.translate(cx, cy, zBase + zScale / 2f); // back of the item rests on the previous layer
             pose.scale(size, size, zScale);
         }
         if (block) { // cancel the GUI transform (iso rotation, scale, offset) so the front face looks at the viewer
