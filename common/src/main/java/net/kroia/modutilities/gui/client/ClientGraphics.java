@@ -456,11 +456,12 @@ public class ClientGraphics implements IGraphics {
         graphics.pose().popPose(); // mc>=1.21.4 mc<=1.21.5
         //graphics.pose().popMatrix(); // mc>=1.21.6
         //ScreenRectangle rect = new ScreenRectangle(minX, minY, maxX - minX, maxY - minY); // mc>=1.21.6
+        // MU-204: like vanilla, clip the first scissor to the screen too. 26.3 rejects a zero-size scissor, which a rect
+        // below/right of the window became after vanilla's own clamp. A fully clipped scissor is empty() and draws nothing.
         //ScreenRectangle parent = scissorStack.peekLast(); // mc>=1.21.6
-        //if (parent != null) { // mc>=1.21.6
-            //ScreenRectangle clipped = parent.intersection(rect); // mc>=1.21.6
-            //rect = clipped != null ? clipped : ScreenRectangle.empty(); // mc>=1.21.6
-        //} // mc>=1.21.6
+        //if (parent == null) parent = new ScreenRectangle(0, 0, graphics.guiWidth(), graphics.guiHeight()); // mc>=1.21.6
+        //ScreenRectangle clipped = parent.intersection(rect); // mc>=1.21.6
+        //rect = clipped != null ? clipped : ScreenRectangle.empty(); // mc>=1.21.6
         //scissorStack.addLast(rect); // mc>=1.21.6
     }
 
