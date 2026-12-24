@@ -34,9 +34,17 @@ public class LayeredLookTests extends TestSuite {
         addTest("layered_layer_rotation_roundtrip_wrap_and_omitted_at_zero", this::rotation);
         addTest("layered_layer_move_slot_clamps_per_axis", this::moveSlot);
         addTest("layered_layer_area_with_canvas_override", this::canvasArea);
+        addTest("layered_layer_back_side_mirrors_inside_canvas", this::backSide);
         addTest("layered_look_card_tint_codec_white_stays_list", this::cardTintCodec);
         addTest("layered_look_card_tint_stream_roundtrip", this::cardTintStream);
         addTest("layered_registry_dynamic_symbols_register_unregister", this::dynamicSymbols);
+    }
+
+    private TestResult backSide() {
+        float[] canvas = {0.25f, 0f, 0.875f, 1f}; // off center, so mirroring about the item center would differ
+        TestResult r = assertTrue("left edge goes to the right edge", ItemLayer.mirrorX(canvas, 0.25f) == 0.875f);
+        if (!r.passed()) return r;
+        return assertTrue("a layer at the right goes to the left", ItemLayer.mirrorX(canvas, 0.75f) == 0.375f);
     }
 
     private TestResult canvasArea() {
