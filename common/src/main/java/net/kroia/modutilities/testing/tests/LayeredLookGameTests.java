@@ -25,6 +25,18 @@ public class LayeredLookGameTests extends TestSuite {
     @Override
     public void registerTests() {
         addTest("layered_registry_resolver_precedence", this::resolverPrecedence);
+        addTest("layered_editor_buttons_below_card_strip", this::buttonsBelowStrip);
+    }
+
+    private TestResult buttonsBelowStrip() {
+        // the editor is a client class
+        if (!net.kroia.modutilities.UtilitiesPlatform.isClient()) return pass("client only");
+        int strip = net.kroia.modutilities.layered.client.LayeredLookEditor.HEIGHT;
+        TestResult r = assertTrue("OK/Cancel below the 30 px card strip",
+                net.kroia.modutilities.layered.client.LayeredLookEditor.buttonRowY(true) >= strip + 30);
+        if (!r.passed()) return r;
+        return assertEquals("layout without the strip unchanged", 148,
+                net.kroia.modutilities.layered.client.LayeredLookEditor.buttonRowY(false));
     }
 
     private TestResult resolverPrecedence() {

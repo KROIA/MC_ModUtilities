@@ -132,6 +132,18 @@ public record ItemLayer(String symbol, String item, int tint, boolean small, int
 
 
     /**
+     * Mirrors a horizontal position inside the canvas, for the back side of an item: seen from behind, +x is on the
+     * viewer's left, so a back copy at the mirrored position appears where the front copy does.
+     *
+     * @param canvas {@code {left, top, right, bottom}}
+     * @param x      horizontal position in the same units as the canvas
+     * @return {@code left + right - x}
+     */
+    public static float mirrorX(float[] canvas, float x) {
+        return canvas[0] + canvas[2] - x;
+    }
+
+    /**
      * Moves a slot of the 3x3 grid one step, each axis clamped on its own (top-left from bottom-right ends in the center,
      * top-left from top-center only moves left, top-left stays).
      *

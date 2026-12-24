@@ -26,8 +26,9 @@ import java.util.function.Supplier;
 
 /**
  * Editor widget for a {@link LayeredLook}: preview of the base item, a layer list (add, remove, move up/down,
- * at most {@link LayeredLook#MAX_LAYERS}), a symbol grid for the selected layer, tint swatches plus a hex field
- * and OK/Cancel. An optional extra tab supplied by the caller is shown next to the layer tab.
+ * at most {@link LayeredLook#MAX_LAYERS}), a symbol grid for the selected layer, tint swatches plus a hex field,
+ * an optional card colour strip
+ * and OK/Cancel in the last row. An optional extra tab supplied by the caller is shown next to the layer tab.
  * A button switches the symbol grid to an item picker, so a layer can show a game item instead of a symbol
  * (see {@link ItemLayer}). The preview draws the same canvas box as the renderer (faint outline).
  * Every control has a hover tooltip (lang keys {@code gui.modutilities.layered.*}).
@@ -41,8 +42,9 @@ public class LayeredLookEditor extends GuiElement {
     /** Height of the layer tab in pixels. */
     public static final int HEIGHT = 170;
     private static final int TAB_BAR = 20;
-    /** Extra height of the card colour strip, present only with {@code showCardTint}. */
-    private static final int CARD_ROW = 34;
+    /** Extra height of the card colour strip, present only with {@code showCardTint}. With the tab bar the editor
+     *  is then 240 px high, the smallest screen height Minecraft scales to: do not grow it. */
+    private static final int CARD_ROW = 50;
 
     /** Caller supplied tab. @param title tab title @param content tab content, sized by the tab element */
     public record ExtraTab(String title, GuiElement content) {}
@@ -83,7 +85,7 @@ public class LayeredLookEditor extends GuiElement {
     private static final int COL_B_W = WIDTH - COL_B - 6;
 
     /**
-     * Creates the editor.
+     * Creates the editor with the card colour strip.
      *
      * @param baseItem base item to preview; should be registered with {@link LayeredLookRegistry#registerBase}
      * @param initial  layers to start with (copied)
@@ -94,11 +96,11 @@ public class LayeredLookEditor extends GuiElement {
      */
     public LayeredLookEditor(Item baseItem, LayeredLook initial, List<Symbol> symbols, @Nullable ExtraTab extra,
                              Consumer<LayeredLook> onOk, Runnable onCancel) {
-        this(baseItem, initial, symbols, extra, false, onOk, onCancel);
+        this(baseItem, initial, symbols, extra, true, onOk, onCancel);
     }
 
     /**
-     * Creates the editor, optionally with a card colour strip.
+     * Creates the editor with or without the card colour strip.
      *
      * @param baseItem     base item to preview; should be registered with {@link LayeredLookRegistry#registerBase}
      * @param initial      look to start with (layers copied, card tint kept)
@@ -170,22 +172,22 @@ public class LayeredLookEditor extends GuiElement {
         mainPanel.addChild(modeButton);
 
         int btnX = COL_B + (COL_B_W - 166) / 2;
-        okButton = mkButton(Component.translatable("gui.modutilities.ok").getString(), btnX, 148, "ok",
+        okButton = mkButton(Component.translatable("gui.modutilities.ok").getString(), btnX, buttonRowY(showCardTint), "ok",
                 () -> onOk.accept(currentLook()));
         okButton.setSize(90, 18);
-        cancelButton = mkButton(Component.translatable("gui.modutilities.cancel").getString(), btnX + 96, 148, "cancel", onCancel);
+        cancelButton = mkButton(Component.translatable("gui.modutilities.cancel").getString(), btnX + 96, buttonRowY(showCardTint), "cancel", onCancel);
         cancelButton.setSize(70, 18);
 
         if (showCardTint) {
             Cell label = new Cell(c -> c.drawText(Component.translatable("gui.modutilities.layered.card_tint").getString(), 0, 12, 0xFFFFFFFF),
                     null, () -> tip("card_tint"));
-            label.setBounds(6, HEIGHT + 2, 62, 30);
+            label.setBounds(6, HEIGHT, 62, 30);
             mainPanel.addChild(label);
             SwatchRow cardSwatches = new SwatchRow(PALETTE, this::pickCardTint);
-            cardSwatches.setBounds(70, HEIGHT + 2, 8 * 17 - 3, 30);
+            cardSwatches.setBounds(70, HEIGHT, 8 * 17 - 3, 30);
             cardSwatches.setHoverTooltipSupplier(() -> tip("card_tint"));
             mainPanel.addChild(cardSwatches);
-            cardHexBox = new TextBox(210, HEIGHT + 2, 56);
+            cardHexBox = new TextBox(210, HEIGHT, 56);
             cardHexBox.setMaxChars(7);
             cardHexBox.setMatchRegex("#?[0-9a-fA-F]{0,6}");
             cardHexBox.setOnTextChanged(this::cardHexTyped);
@@ -195,7 +197,7 @@ public class LayeredLookEditor extends GuiElement {
                 c.drawRect(0, 0, c.getWidth(), c.getHeight(), 0xFF000000);
                 c.drawRect(1, 1, c.getWidth() - 2, c.getHeight() - 2, cardTint | 0xFF000000);
             }, null, () -> tip("card_tint"));
-            cardPreview.setBounds(270, HEIGHT + 2, 15, 15);
+            cardPreview.setBounds(270, HEIGHT, 15, 15);
             mainPanel.addChild(cardPreview);
         }
 
@@ -235,6 +237,14 @@ public class LayeredLookEditor extends GuiElement {
         setEnableOutline(false);
         setSize(WIDTH, getPreferredHeight());
         refresh();
+    }
+
+    /**
+     * @param showCardTint true if the card colour strip (30 px, at y = {@link #HEIGHT}) is shown
+     * @return y of the OK/Cancel row inside the layer tab: the last row, below the strip if there is one
+     */
+    public static int buttonRowY(boolean showCardTint) {
+        return showCardTint ? HEIGHT + 31 : HEIGHT - 22;
     }
 
     /** @return the height this editor needs: {@link #HEIGHT}, plus the tab bar if an extra tab exists */
