@@ -21,7 +21,7 @@ public class LayeredLookEditorScreen extends GuiScreen {
     private final LayeredLookEditor editor;
 
     /**
-     * Opens the icon editor.
+     * Opens the icon editor with the card colour strip.
      *
      * @param parent   screen to return to
      * @param baseItem base item to preview
@@ -33,11 +33,11 @@ public class LayeredLookEditorScreen extends GuiScreen {
     public LayeredLookEditorScreen(Screen parent, Item baseItem, LayeredLook initial,
                                    List<LayeredLookRegistry.Symbol> symbols,
                                    @Nullable LayeredLookEditor.ExtraTab extra, Consumer<LayeredLook> onOk) {
-        this(parent, baseItem, initial, symbols, extra, false, onOk);
+        this(parent, baseItem, initial, symbols, extra, true, onOk);
     }
 
     /**
-     * Opens the icon editor, optionally with the card colour strip.
+     * Opens the icon editor with or without the card colour strip.
      *
      * @param showCardTint true to let the user edit the card colour of the look
      * @see #LayeredLookEditorScreen(Screen, Item, LayeredLook, List, LayeredLookEditor.ExtraTab, Consumer)
