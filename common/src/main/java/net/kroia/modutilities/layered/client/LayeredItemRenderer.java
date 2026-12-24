@@ -37,7 +37,8 @@ import java.util.function.Function;
  * {@link #render} for every item registered through {@link LayeredLookRegistry#registerBase}.
  *
  * <p>Drawn in order: the card sprite of the base item (front + back quad plus per-pixel edge extrusion, like a
- * vanilla flat item, 1/16 thick, centered), then each layer as a tinted front/back decal (game items too, the back one rotated 180 degrees about Y) at the
+ * vanilla flat item, 1/16 thick, centered), then each layer as a tinted front/back decal (game items too, the back one rotated 180 degrees about Y;
+ * the back copies are placed mirrored in x so both sides show the same picture) at the
  * canvas of the card (see {@link #canvas}). Generalizes BankSystem's two-layer share renderer to N layers.
  */
 public final class LayeredItemRenderer {
@@ -103,11 +104,12 @@ public final class LayeredItemRenderer {
             zCursor += DECAL_EPS;
             if (gameItem != null) {
                 float lcx = ax + aw / 2f, lcy = ayBot + ah / 2f, lsize = Math.min(aw, ah);
-                renderItemLayer(gameItem, layer, pose, buffers, light, overlay, lcx, lcy, lsize, zCursor, true);
+                renderItemLayer(gameItem, layer, pose, buffers, light, overlay, ItemLayer.mirrorX(cv, lcx), lcy, lsize, zCursor, true);
                 zCursor += renderItemLayer(gameItem, layer, pose, buffers, light, overlay, lcx, lcy, lsize, zCursor, false);
                 continue;
             }
             float x0 = ax, x1 = ax + aw, y0 = ayBot, y1 = ayBot + ah;
+            float bx0 = ItemLayer.mirrorX(cv, x1), bx1 = ItemLayer.mirrorX(cv, x0); // seen from behind: same place as in front
             float zf = zCursor, zb = Z_BACK + Z_FRONT - zf; // mirror of the front z stack
             int tint = layer.tint() | 0xFF000000; // cutout shader: force opaque
             TextureAtlasSprite sprite = null; // null = dynamic symbol, raw UV 0..1
@@ -122,8 +124,8 @@ public final class LayeredItemRenderer {
             TextureAtlasSprite sp = sprite; // effectively final for the lambda
             Quad front = new Quad(new float[]{x0, y0, zf, x1, y0, zf, x1, y1, zf, x0, y1, zf},
                     new float[]{0, 1, 1, 1, 1, 0, 0, 0}, 0, 0, 1);
-            Quad rear = new Quad(new float[]{x0, y0, zb, x0, y1, zb, x1, y1, zb, x1, y0, zb},
-                    new float[]{0, 1, 0, 0, 1, 0, 1, 1}, 0, 0, -1);
+            Quad rear = new Quad(new float[]{bx0, y0, zb, bx0, y1, zb, bx1, y1, zb, bx1, y0, zb},
+                    new float[]{1, 1, 1, 0, 0, 0, 0, 1}, 0, 0, -1); // u flipped: not mirrored from behind
             draw(buffers, type, pose, (p, vc) -> {
                 emit(vc, p, front, sp, tint, light, overlay);
                 emit(vc, p, rear, sp, tint, light, overlay);
