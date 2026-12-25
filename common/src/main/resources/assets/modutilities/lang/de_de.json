@@ -8,7 +8,7 @@
   "gui.modutilities.feature_section.master_only": "Läuft nur auf dem Master-Server",
   "gui.modutilities.feature_section.expand": "Klicken, um Einstellungen anzuzeigen",
   "gui.modutilities.feature_section.collapse": "Klicken, um Einstellungen auszublenden",
-  "gui.modutilities.ok": "Icon übernehmen.",
+  "gui.modutilities.ok": "OK",
   "gui.modutilities.layered.title": "Icon-Editor",
   "gui.modutilities.layered.tab_layers": "Icon",
   "gui.modutilities.layered.empty": "(leer)",
