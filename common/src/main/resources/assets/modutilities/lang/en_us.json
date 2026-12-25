@@ -11,7 +11,7 @@
   "gui.modutilities.feature_section.master_only": "Runs on the master server only",
   "gui.modutilities.feature_section.expand": "Click to show settings",
   "gui.modutilities.feature_section.collapse": "Click to hide settings",
-  "gui.modutilities.ok": "Apply the icon.",
+  "gui.modutilities.ok": "OK",
   "gui.modutilities.layered.title": "Icon editor",
   "gui.modutilities.layered.tab_layers": "Icon",
   "gui.modutilities.layered.empty": "(empty)",
