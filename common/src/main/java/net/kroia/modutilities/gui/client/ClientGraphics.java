@@ -294,6 +294,7 @@ public class ClientGraphics implements IGraphics {
     @Override
     public void renderTooltip(Object font, ItemStack itemStack, int x, int y)
     {
+        itemStack = net.kroia.modutilities.ClientPlayerUtilities.toClientRegistry(itemStack);
         //screen.renderTooltip(graphics, screen.getTooltipFromItem(itemStack), itemStack.getTooltipImage(), x, y); // mc<=1.19.4
         graphics.renderTooltip((Font) font, itemStack, x, y); // mc>=1.20.1 mc<=1.21.5
         //graphics.setTooltipForNextFrame((Font) font, itemStack, x, y); // mc>=1.21.6
