@@ -68,10 +68,12 @@ public class CreativeItemsGenerator {
 
         // 2. Add all potion variants (Potion, Splash, Lingering, Tipped Arrows)
         for (Potion potion : BuiltInRegistries.POTION) {
-            results.add(PotionContents.createItemStack(Items.POTION, Holder.direct(potion)));
-            results.add(PotionContents.createItemStack(Items.SPLASH_POTION, Holder.direct(potion)));
-            results.add(PotionContents.createItemStack(Items.LINGERING_POTION, Holder.direct(potion)));
-            results.add(PotionContents.createItemStack(Items.TIPPED_ARROW, Holder.direct(potion)));
+            // the registered holder: a Holder.direct potion can't be saved and doesn't equal the game's own potions
+            Holder<Potion> holder = BuiltInRegistries.POTION.wrapAsHolder(potion);
+            results.add(PotionContents.createItemStack(Items.POTION, holder));
+            results.add(PotionContents.createItemStack(Items.SPLASH_POTION, holder));
+            results.add(PotionContents.createItemStack(Items.LINGERING_POTION, holder));
+            results.add(PotionContents.createItemStack(Items.TIPPED_ARROW, holder));
         }
 
         // 3. Add all enchanted books for every enchantment and level
