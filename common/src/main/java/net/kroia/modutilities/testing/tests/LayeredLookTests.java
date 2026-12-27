@@ -38,6 +38,41 @@ public class LayeredLookTests extends TestSuite {
         addTest("layered_look_card_tint_codec_white_stays_list", this::cardTintCodec);
         addTest("layered_look_card_tint_stream_roundtrip", this::cardTintStream);
         addTest("layered_registry_dynamic_symbols_register_unregister", this::dynamicSymbols);
+        addTest("layered_editor_ok_cancel_labels", this::okCancelLabels);
+        addTest("layered_layer_stream_roundtrip_all_fields", this::layerStreamAllFields);
+    }
+
+    /** The layer's network codec is hand written: every field has its own value, so a swapped read shows. */
+    private TestResult layerStreamAllFields() {
+        net.minecraft.network.RegistryFriendlyByteBuf buf = new net.minecraft.network.RegistryFriendlyByteBuf(
+                io.netty.buffer.Unpooled.buffer(), net.minecraft.core.RegistryAccess.EMPTY);
+        LayeredLook look = new LayeredLook(List.of(
+                new ItemLayer("a:symbol", "a:item", 0xFF112233, true, 7, 15, 30, 45),
+                new ItemLayer("b:symbol", 0x80445566)), 0xFF336699);
+        LayeredLook.STREAM_CODEC.encode(buf, look);
+        TestResult r = assertEquals("every layer field survives the network", look, LayeredLook.STREAM_CODEC.decode(buf));
+        if (!r.passed()) return r;
+        return assertEquals("nothing left unread", 0, buf.readableBytes());
+    }
+
+    private TestResult okCancelLabels() {
+        for (String lang : new String[]{"en_us", "de_de", "de_ch", "zh_cn"}) {
+            String path = "/assets/modutilities/lang/" + lang + ".json";
+            com.google.gson.JsonObject json;
+            try (java.io.InputStream in = LayeredLookTests.class.getResourceAsStream(path)) {
+                if (in == null) return assertTrue("missing language file " + path, false);
+                json = com.google.gson.JsonParser.parseReader(
+                        new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
+            } catch (java.io.IOException e) {
+                return assertTrue("cannot read " + path + ": " + e, false);
+            }
+            JsonElement ok = json.get("gui.modutilities.ok"), cancel = json.get("gui.modutilities.cancel");
+            TestResult r = assertTrue(lang + ": ok button must read OK", ok != null && "OK".equals(ok.getAsString()));
+            if (!r.passed()) return r;
+            r = assertTrue(lang + ": cancel label must not be blank", cancel != null && !cancel.getAsString().isBlank());
+            if (!r.passed()) return r;
+        }
+        return assertTrue("ok and cancel labels present", true);
     }
 
     private TestResult backSide() {
