@@ -38,6 +38,27 @@ public class LayeredLookTests extends TestSuite {
         addTest("layered_look_card_tint_codec_white_stays_list", this::cardTintCodec);
         addTest("layered_look_card_tint_stream_roundtrip", this::cardTintStream);
         addTest("layered_registry_dynamic_symbols_register_unregister", this::dynamicSymbols);
+        addTest("layered_editor_ok_cancel_labels", this::okCancelLabels);
+    }
+
+    private TestResult okCancelLabels() {
+        for (String lang : new String[]{"en_us", "de_de", "de_ch", "zh_cn"}) {
+            String path = "/assets/modutilities/lang/" + lang + ".json";
+            com.google.gson.JsonObject json;
+            try (java.io.InputStream in = LayeredLookTests.class.getResourceAsStream(path)) {
+                if (in == null) return assertTrue("missing language file " + path, false);
+                json = com.google.gson.JsonParser.parseReader(
+                        new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
+            } catch (java.io.IOException e) {
+                return assertTrue("cannot read " + path + ": " + e, false);
+            }
+            JsonElement ok = json.get("gui.modutilities.ok"), cancel = json.get("gui.modutilities.cancel");
+            TestResult r = assertTrue(lang + ": ok button must read OK", ok != null && "OK".equals(ok.getAsString()));
+            if (!r.passed()) return r;
+            r = assertTrue(lang + ": cancel label must not be blank", cancel != null && !cancel.getAsString().isBlank());
+            if (!r.passed()) return r;
+        }
+        return assertTrue("ok and cancel labels present", true);
     }
 
     private TestResult backSide() {
