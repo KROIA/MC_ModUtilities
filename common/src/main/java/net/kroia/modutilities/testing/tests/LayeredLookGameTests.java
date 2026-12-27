@@ -26,6 +26,30 @@ public class LayeredLookGameTests extends TestSuite {
     public void registerTests() {
         addTest("layered_registry_resolver_precedence", this::resolverPrecedence);
         addTest("layered_editor_buttons_below_card_strip", this::buttonsBelowStrip);
+        addTest("layered_look_survives_stack_save_and_sync", this::stackSaveAndSync);
+    }
+
+    /** A crafted icon must still be there after a restart (item codec) and on other players' screens (stream codec). */
+    private TestResult stackSaveAndSync() {
+        net.minecraft.core.RegistryAccess access = net.kroia.modutilities.UtilitiesPlatform.getRegistryAccess();
+        if (access == null) return fail("no registry access");
+        LayeredLook look = new LayeredLook(List.of(
+                ItemLayer.ofItem("minecraft:furnace").withRotation(30, 45, 0).withSmall(true).withSlot(2),
+                new ItemLayer("a:b", 0xFF112233)), 0xFF336699);
+        net.minecraft.world.item.ItemStack stack = new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.STICK);
+        LayeredLookRegistry.setLook(stack, look);
+
+        var ops = access.createSerializationContext(net.minecraft.nbt.NbtOps.INSTANCE);
+        net.minecraft.nbt.Tag saved = net.minecraft.world.item.ItemStack.CODEC.encodeStart(ops, stack).getOrThrow();
+        TestResult r = assertEquals("look after save and load", look,
+                LayeredLookRegistry.getLook(net.minecraft.world.item.ItemStack.CODEC.parse(ops, saved).getOrThrow()));
+        if (!r.passed()) return r;
+
+        net.minecraft.network.RegistryFriendlyByteBuf buf = new net.minecraft.network.RegistryFriendlyByteBuf(
+                io.netty.buffer.Unpooled.buffer(), access);
+        net.minecraft.world.item.ItemStack.STREAM_CODEC.encode(buf, stack);
+        return assertEquals("look after network sync", look,
+                LayeredLookRegistry.getLook(net.minecraft.world.item.ItemStack.STREAM_CODEC.decode(buf)));
     }
 
     private TestResult buttonsBelowStrip() {
