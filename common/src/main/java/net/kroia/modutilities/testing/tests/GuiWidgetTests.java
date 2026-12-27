@@ -1,5 +1,6 @@
 package net.kroia.modutilities.testing.tests;
 
+import net.kroia.modutilities.ClientPlayerUtilities;
 import net.kroia.modutilities.gui.client.GuiScreen;
 import net.kroia.modutilities.gui.elements.CheckBox;
 import net.kroia.modutilities.gui.elements.DropDownMenu;
@@ -10,8 +11,17 @@ import net.kroia.testkit.TestResult;
 import net.kroia.testkit.TestSuite;
 import net.kroia.testkit.gui.Gui;
 import net.kroia.testkit.gui.GuiNode;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.core.Holder;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.Enchantments;
 
 /** Client GUI tests of single ModUtilities widgets, driven through TestKit. */
 public class GuiWidgetTests extends TestSuite {
@@ -31,6 +41,29 @@ public class GuiWidgetTests extends TestSuite {
         addTest("dropdown_label_click_toggles", this::testDropDownLabelClickToggles);
         addTest("checkbox_label_click_toggles", this::testCheckBoxLabelClickToggles);
         addTest("label_ellipsis_cuts_overflow", this::testLabelEllipsisCutsOverflow);
+        addTest("server_registry_stack_keeps_enchantment_text", this::testServerRegistryStackText);
+    }
+
+    /** MU-209: an enchanted book built from the integrated server's registry must still name its enchantment. */
+    private TestResult testServerRegistryStackText() {
+        return Gui.onClient(() -> {
+            MinecraftServer server = Minecraft.getInstance().getSingleplayerServer();
+            if (server == null) return pass("no integrated server");
+            HolderLookup.Provider registries = server.registryAccess();
+            Holder<Enchantment> sharpness = registries.lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.SHARPNESS);
+            ItemStack book = new ItemStack(Items.ENCHANTED_BOOK);
+            book.enchant(sharpness, 1);
+            book.setCount(100); // above the codec's limit of 99
+
+            String name = Enchantment.getFullname(sharpness, 1).getString();
+            String text = ClientPlayerUtilities.getItemDisplayText(book);
+            if (!text.contains(name)) return fail("display text must contain '" + name + "', got '" + text + "'");
+            ItemStack converted = ClientPlayerUtilities.toClientRegistry(book);
+            if (!converted.is(Items.ENCHANTED_BOOK) || converted.getCount() != 100)
+                return fail("item and count must stay, got " + converted);
+            ItemStack plain = new ItemStack(Items.STICK);
+            return assertTrue("a plain stack is returned as is", ClientPlayerUtilities.toClientRegistry(plain) == plain);
+        });
     }
 
     @Override
