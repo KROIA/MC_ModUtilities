@@ -11,6 +11,7 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.resources.RegistryOps;
 import net.minecraft.resources.ResourceLocation; // mc<=1.21.10
 //import net.minecraft.resources.Identifier; // mc>=1.21.11
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -33,9 +34,8 @@ import java.util.*;
  *
  * @apiNote
  * The creative-item cache used by {@link #getSearchCreativeItems(String)} is populated lazily on
- * first access and is otherwise never invalidated automatically. Call
- * {@link #invalidateCreativeItemCache()} when the world is loaded or unloaded, when registries
- * change, or when resource packs reload, so subsequent searches reflect the current state.
+ * first access and rebuilt when the registry access changes (other world or server). Call
+ * {@link #invalidateCreativeItemCache()} after changes that keep the registries, e.g. a resource pack reload.
  */
 public class ItemUtilities {
 
@@ -45,8 +45,23 @@ public class ItemUtilities {
         private List<ItemStack> creativeTabAllItems;
         private LinkedHashMap<String, List<ItemStack>> creativeTabCategories;
 
-        public List<ItemStack> getCreativeItemCache()
+        private RegistryAccess registry;
+
+        // Enchantments belong to one world/connection: stacks cached from another one can't be saved or sent.
+        // Both singleplayer threads get the same (client) registry here, so this does not flip between two.
+        private void dropIfRegistryChanged()
         {
+            RegistryAccess current = UtilitiesPlatform.getRegistryAccess();
+            if(current != registry)
+            {
+                invalidate();
+                registry = current;
+            }
+        }
+
+        public synchronized List<ItemStack> getCreativeItemCache()
+        {
+            dropIfRegistryChanged();
             if(creativeItemCache == null)
             {
                 creativeItemCache = CreativeItemsGenerator.generateAllCreativeItems(UtilitiesPlatform.getRegistryAccess());
@@ -54,8 +69,9 @@ public class ItemUtilities {
             return creativeItemCache;
         }
 
-        public List<ItemStack> getCreativeTabAllItems()
+        public synchronized List<ItemStack> getCreativeTabAllItems()
         {
+            dropIfRegistryChanged();
             if(creativeTabAllItems == null)
             {
                 rebuildCreativeTabCache();
@@ -63,8 +79,9 @@ public class ItemUtilities {
             return creativeTabAllItems;
         }
 
-        public LinkedHashMap<String, List<ItemStack>> getCreativeTabCategories()
+        public synchronized LinkedHashMap<String, List<ItemStack>> getCreativeTabCategories()
         {
+            dropIfRegistryChanged();
             if(creativeTabCategories == null)
             {
                 rebuildCreativeTabCache();
@@ -109,7 +126,7 @@ public class ItemUtilities {
             }
         }
 
-        public void invalidate()
+        public synchronized void invalidate()
         {
             creativeItemCache = null;
             creativeTabAllItems = null;
@@ -531,15 +548,15 @@ public class ItemUtilities {
 
         DataComponentPatch patch = stack.getComponentsPatch();
         if (!patch.isEmpty()) {
-            try {
-                Tag componentTag = DataComponentPatch.CODEC
-                        .encodeStart(componentOps(), patch)
-                        .getOrThrow();
-                tag.put("components", componentTag);
-            } catch (IllegalStateException e) {
-                // Registry context mismatch (e.g., NeoForge server/client holder divergence).
-                // Item ID and count are still preserved; only component data is lost.
+            var components = DataComponentPatch.CODEC.encodeStart(componentOps(), patch).result();
+            RegistryAccess serverAccess = UtilitiesPlatform.getRegistryAccessServerSide();
+            if (components.isEmpty() && serverAccess != null) {
+                // singleplayer: the client thread may hold a stack built from the integrated server's registry
+                components = DataComponentPatch.CODEC
+                        .encodeStart(RegistryOps.create(NbtOps.INSTANCE, serverAccess), patch).result();
             }
+            // Still empty = registry context mismatch: item ID and count are preserved, only component data is lost.
+            components.ifPresent(componentTag -> tag.put("components", componentTag));
         }
 
         return tag;
@@ -579,12 +596,10 @@ public class ItemUtilities {
     }
 
     private static DynamicOps<Tag> componentOps() {
-        // Prefer server-side registry — ItemStack holders are typically resolved
-        // against it, and NeoForge validates holder-registry affinity during encoding.
-        RegistryAccess registryAccess = UtilitiesPlatform.getRegistryAccessServerSide();
-        if (registryAccess == null) {
-            registryAccess = UtilitiesPlatform.getRegistryAccess();
-        }
+        // The calling thread's registry: a singleplayer JVM has two, and holders of one don't encode with the other.
+        MinecraftServer server = UtilitiesPlatform.getServer();
+        RegistryAccess registryAccess = server != null && server.isSameThread()
+                ? server.registryAccess() : UtilitiesPlatform.getRegistryAccess();
         return registryAccess != null
                 ? RegistryOps.create(NbtOps.INSTANCE, registryAccess)
                 : NbtOps.INSTANCE;
