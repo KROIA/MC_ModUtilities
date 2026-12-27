@@ -1,6 +1,8 @@
 package net.kroia.modutilities;
 
+import net.minecraft.nbt.NbtOps;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -23,6 +25,43 @@ public class ClientPlayerUtilities {
 
 
     /**
+     * In singleplayer, stacks of server origin (e.g. a shared item list) hold registry entries such as enchantments
+     * of the integrated server's registries. Vanilla compares them by identity with the client's and leaves their
+     * tooltip lines out (NeoForge compares by key). Returns a copy bound to the client's registries.
+     *
+     * @param stack the stack to convert
+     * @return the copy, or {@code stack} itself if there is nothing to convert or it can't be converted
+     */
+    public static ItemStack toClientRegistry(ItemStack stack)
+    {
+        Minecraft minecraft = Minecraft.getInstance();
+        MinecraftServer server = minecraft.getSingleplayerServer();
+        if(server == null || minecraft.level == null || stack.isEmpty() || stack.getComponentsPatch().isEmpty())
+        {
+            return stack;
+        }
+        try
+        {
+            // count 1: the codec rejects counts above 99. result() is empty on errors, partial results are dropped.
+            ItemStack copy = ItemStack.CODEC
+                    .encodeStart(server.registryAccess().createSerializationContext(NbtOps.INSTANCE), stack.copyWithCount(1))
+                    .result()
+                    .flatMap(tag -> ItemStack.CODEC.parse(minecraft.level.registryAccess().createSerializationContext(NbtOps.INSTANCE), tag).result())
+                    .orElse(null);
+            if(copy == null)
+            {
+                return stack; // e.g. already bound to the client's registries
+            }
+            copy.setCount(stack.getCount());
+            return copy;
+        }
+        catch(RuntimeException e)
+        {
+            return stack; // no log: called every frame while hovering
+        }
+    }
+
+    /**
      * Builds a human-readable display string for the given stack, including its full tooltip
      * lines as they would appear in the inventory UI.
      * <p>
@@ -40,7 +79,7 @@ public class ClientPlayerUtilities {
             return itemStack.getHoverName().getString();
         }
         Item.TooltipContext context = Item.TooltipContext.of(Minecraft.getInstance().level);
-        List<Component> tooltip = itemStack.getTooltipLines(context, Minecraft.getInstance().player, TooltipFlag.Default.NORMAL);
+        List<Component> tooltip = toClientRegistry(itemStack).getTooltipLines(context, Minecraft.getInstance().player, TooltipFlag.Default.NORMAL);
 
         List<String> tooltipStrings = tooltip.stream()
                 .map(Component::getString)
