@@ -1,6 +1,11 @@
 package net.kroia.modutilities.testing.tests;
 
 import net.kroia.modutilities.ClientPlayerUtilities;
+import net.kroia.modutilities.ItemUtilities;
+import net.kroia.modutilities.gui.elements.TextBox;
+import net.kroia.modutilities.layered.ItemLayer;
+import net.kroia.modutilities.layered.LayeredLook;
+import net.kroia.modutilities.layered.client.LayeredLookEditorScreen;
 import net.kroia.modutilities.gui.client.GuiScreen;
 import net.kroia.modutilities.gui.elements.CheckBox;
 import net.kroia.modutilities.gui.elements.DropDownMenu;
@@ -11,6 +16,7 @@ import net.kroia.testkit.TestResult;
 import net.kroia.testkit.TestSuite;
 import net.kroia.testkit.gui.Gui;
 import net.kroia.testkit.gui.GuiNode;
+import net.kroia.testkit.gui.Keys;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.Holder;
@@ -22,6 +28,9 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.Enchantments;
+
+import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 
 /** Client GUI tests of single ModUtilities widgets, driven through TestKit. */
 public class GuiWidgetTests extends TestSuite {
@@ -42,6 +51,9 @@ public class GuiWidgetTests extends TestSuite {
         addTest("checkbox_label_click_toggles", this::testCheckBoxLabelClickToggles);
         addTest("label_ellipsis_cuts_overflow", this::testLabelEllipsisCutsOverflow);
         addTest("server_registry_stack_keeps_enchantment_text", this::testServerRegistryStackText);
+        addTest("stack_serialization_uses_the_threads_registry", this::testStackSerializationRegistry);
+        addTest("textbox_selection_survives_refresh_and_is_typed_over", this::testTextBoxSelection);
+        addTest("layered_editor_ok_returns_edit_cancel_discards", this::testIconEditorOkCancel);
     }
 
     /** MU-209: an enchanted book built from the integrated server's registry must still name its enchantment. */
@@ -64,6 +76,57 @@ public class GuiWidgetTests extends TestSuite {
             ItemStack plain = new ItemStack(Items.STICK);
             return assertTrue("a plain stack is returned as is", ClientPlayerUtilities.toClientRegistry(plain) == plain);
         });
+    }
+
+    /** Singleplayer: a client stack keeps its enchantment through serializeItemStack and comes back as a client stack. */
+    private TestResult testStackSerializationRegistry() {
+        return Gui.onClient(() -> {
+            Minecraft mc = Minecraft.getInstance();
+            if (mc.getSingleplayerServer() == null || mc.level == null) return pass("no integrated server");
+            Holder<Enchantment> sharpness = mc.level.registryAccess()
+                    .lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.SHARPNESS);
+            ItemStack book = new ItemStack(Items.ENCHANTED_BOOK);
+            book.enchant(sharpness, 1);
+
+            ItemStack loaded = ItemUtilities.deserializeItemStack(ItemUtilities.serializeItemStack(book));
+            var stored = loaded.get(net.minecraft.core.component.DataComponents.STORED_ENCHANTMENTS);
+            if (stored == null || stored.isEmpty()) return fail("enchantment lost: " + loaded);
+            return assertTrue("the enchantment must be the client registry's own holder",
+                    stored.keySet().iterator().next() == sharpness);
+        });
+    }
+
+    /** MU-189 and typing over a selection: a refresh with the same value keeps the selection, typing replaces it. */
+    private TestResult testTextBoxSelection() {
+        TextBoxScreen screen = new TextBoxScreen();
+        Gui.open(screen);
+        GuiNode box = Gui.find(n -> "TextBox".equals(n.type()), "text box");
+        clickOn(screen, box);
+        Gui.key(Keys.A);
+        Gui.onClient(() -> screen.box.setText("12345"));
+        Gui.type("9");
+        return assertEquals("typed character replaces the selected text", "9", Gui.onClient(screen.box::getText));
+    }
+
+    /** Icon editor: OK hands over the edited look and returns to the opener, Cancel returns without it. */
+    private TestResult testIconEditorOkCancel() {
+        ItemLayer first = new ItemLayer("mutest:first", 0xFF112233), second = new ItemLayer("mutest:second", 0xFF445566);
+        LayeredLook initial = new LayeredLook(List.of(first, second), 0xFF336699);
+        TextBoxScreen parent = new TextBoxScreen();
+        AtomicReference<LayeredLook> result = new AtomicReference<>();
+
+        for (String button : new String[]{"cancel", "ok"}) {
+            String label = Component.translatable("gui.modutilities." + button).getString();
+            LayeredLookEditorScreen editor = Gui.onClient(() -> new LayeredLookEditorScreen(
+                    parent, Items.STICK, initial, List.of(), null, result::set));
+            Gui.open(editor);
+            clickOn(editor, Gui.find(n -> "Button".equals(n.type()) && "-".equals(n.text()), "remove layer button"));
+            clickOn(editor, Gui.find(n -> "Button".equals(n.type()) && label.equals(n.text()), button + " button"));
+            if (Gui.screen() != parent) return fail(button + " must return to the opening screen");
+            if ("cancel".equals(button) && result.get() != null) return fail("Cancel must not hand over a look");
+        }
+        return assertEquals("OK hands over the edit: first layer removed, card colour kept",
+                new LayeredLook(List.of(second), 0xFF336699), result.get());
     }
 
     @Override
@@ -133,6 +196,27 @@ public class GuiWidgetTests extends TestSuite {
         @Override
         protected void updateLayout(net.kroia.modutilities.gui.Gui gui) {
             menu.setBounds(10, 10, 100, 20);
+        }
+    }
+
+    private static final class TextBoxScreen extends GuiScreen {
+        // Ctrl is polled from the real keyboard, a synthetic key event's modifiers don't set it
+        final TextBox box = new TextBox() {
+            @Override
+            protected boolean isKeyPressed(int key) {
+                return key == net.kroia.modutilities.gui.InputConstants.KEY_LEFT_CONTROL || super.isKeyPressed(key);
+            }
+        };
+
+        TextBoxScreen() {
+            super(Component.literal("Text box test"));
+            box.setText("12345");
+            addElement(box);
+        }
+
+        @Override
+        protected void updateLayout(net.kroia.modutilities.gui.Gui gui) {
+            box.setBounds(10, 10, 120, 20);
         }
     }
 

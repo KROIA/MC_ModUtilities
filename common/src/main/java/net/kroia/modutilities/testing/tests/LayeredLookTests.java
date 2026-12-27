@@ -39,6 +39,20 @@ public class LayeredLookTests extends TestSuite {
         addTest("layered_look_card_tint_stream_roundtrip", this::cardTintStream);
         addTest("layered_registry_dynamic_symbols_register_unregister", this::dynamicSymbols);
         addTest("layered_editor_ok_cancel_labels", this::okCancelLabels);
+        addTest("layered_layer_stream_roundtrip_all_fields", this::layerStreamAllFields);
+    }
+
+    /** The layer's network codec is hand written: every field has its own value, so a swapped read shows. */
+    private TestResult layerStreamAllFields() {
+        net.minecraft.network.RegistryFriendlyByteBuf buf = new net.minecraft.network.RegistryFriendlyByteBuf(
+                io.netty.buffer.Unpooled.buffer(), net.minecraft.core.RegistryAccess.EMPTY);
+        LayeredLook look = new LayeredLook(List.of(
+                new ItemLayer("a:symbol", "a:item", 0xFF112233, true, 7, 15, 30, 45),
+                new ItemLayer("b:symbol", 0x80445566)), 0xFF336699);
+        LayeredLook.STREAM_CODEC.encode(buf, look);
+        TestResult r = assertEquals("every layer field survives the network", look, LayeredLook.STREAM_CODEC.decode(buf));
+        if (!r.passed()) return r;
+        return assertEquals("nothing left unread", 0, buf.readableBytes());
     }
 
     private TestResult okCancelLabels() {

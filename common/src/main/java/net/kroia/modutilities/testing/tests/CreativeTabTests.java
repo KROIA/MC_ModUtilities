@@ -37,6 +37,8 @@ public class CreativeTabTests extends TestSuite {
         addTest("creative_tab_includes_variants", this::testCreativeTabIncludesVariants);
         addTest("creative_tab_items_grouped_by_tab", this::testCreativeTabItemsGroupedByTab);
         addTest("creative_tab_total_vs_registry", this::testCreativeTabTotalVsRegistry);
+        addTest("creative_list_potions_can_be_saved", this::testCreativeListPotionsCanBeSaved);
+        addTest("creative_list_rebuilt_for_other_registry", this::testCreativeListRebuiltForOtherRegistry);
     }
 
     // ========================================================================
@@ -59,6 +61,64 @@ public class CreativeTabTests extends TestSuite {
     // ========================================================================
     // Tests
     // ========================================================================
+
+    /** Potions picked from the mods' item list must be storable and the same as the game's own potions. */
+    private TestResult testCreativeListPotionsCanBeSaved() {
+        RegistryAccess access = UtilitiesPlatform.getRegistryAccess();
+        if (access == null) return fail("No registry access available");
+        var ops = access.createSerializationContext(net.minecraft.nbt.NbtOps.INSTANCE);
+        int potions = 0;
+        for (ItemStack stack : net.kroia.modutilities.CreativeItemsGenerator.generateAllCreativeItems(access)) {
+            var contents = stack.get(net.minecraft.core.component.DataComponents.POTION_CONTENTS);
+            if (contents == null || contents.potion().isEmpty()) continue;
+            potions++;
+            var saved = ItemStack.CODEC.encodeStart(ops, stack).result();
+            if (saved.isEmpty()) return fail("potion stack can't be saved: " + stack);
+            ItemStack loaded = ItemStack.CODEC.parse(ops, saved.get()).getOrThrow();
+            if (!ItemStack.isSameItemSameComponents(stack, loaded)) return fail("potion changes on save/load: " + stack);
+        }
+        return assertTrue("the list has potions", potions > 0);
+    }
+
+    /** MU-210: after a world or server switch the cached list must not hold the old registry's enchantments. */
+    private TestResult testCreativeListRebuiltForOtherRegistry() {
+        RegistryAccess current = UtilitiesPlatform.getRegistryAccess();
+        if (current == null) return fail("No registry access available");
+        try {
+            List<ItemStack> before = net.kroia.modutilities.ItemUtilities.getSearchCreativeItems("");
+            // a world switch can't be done in a test: make the cache look like it was built with another registry
+            var cacheField = net.kroia.modutilities.ItemUtilities.class.getDeclaredField("itemCache");
+            cacheField.setAccessible(true);
+            Object cache = cacheField.get(null);
+            var registryField = cache.getClass().getDeclaredField("registry");
+            registryField.setAccessible(true);
+            var listField = cache.getClass().getDeclaredField("creativeItemCache");
+            listField.setAccessible(true);
+            RegistryAccess foreign = RegistryAccess.EMPTY;
+            RegistryAccess server = UtilitiesPlatform.getRegistryAccessServerSide();
+            if (server != null && server != current) { // singleplayer: a real second registry with its own books
+                foreign = server;
+                listField.set(cache, net.kroia.modutilities.CreativeItemsGenerator.generateAllCreativeItems(server));
+            }
+            registryField.set(cache, foreign);
+
+            var ops = current.createSerializationContext(net.minecraft.nbt.NbtOps.INSTANCE);
+            int books = 0;
+            for (ItemStack stack : net.kroia.modutilities.ItemUtilities.getSearchCreativeItems("")) {
+                if (!stack.is(Items.ENCHANTED_BOOK)) continue;
+                books++;
+                if (ItemStack.CODEC.encodeStart(ops, stack).result().isEmpty())
+                    return fail("enchanted book of another registry: " + stack);
+            }
+            if (books == 0) return fail("no enchanted books in the list");
+            List<ItemStack> rebuilt = net.kroia.modutilities.ItemUtilities.getSearchCreativeItems("");
+            if (rebuilt.get(0) == before.get(0)) return fail("list from another registry was not rebuilt");
+            return assertTrue("unchanged registry: the list stays cached",
+                    net.kroia.modutilities.ItemUtilities.getSearchCreativeItems("").get(0) == rebuilt.get(0));
+        } catch (ReflectiveOperationException e) {
+            return fail("cache fields not found: " + e);
+        }
+    }
 
     private TestResult testCreativeTabRegistryAccessible() {
         int count = 0;
