@@ -229,12 +229,24 @@ public final class LayeredItemRenderer {
     private static Function<ResourceLocation, TextureAtlasSprite> atlas() { // mc<=1.21.10
     //private static Function<Identifier, TextureAtlasSprite> atlas() { // mc>=1.21.11
         return Minecraft.getInstance().getTextureAtlas(TextureAtlas.LOCATION_BLOCKS); // mc<=1.21.8
-        //return Minecraft.getInstance().getAtlasManager().getAtlasOrThrow(net.minecraft.data.AtlasIds.BLOCKS)::getSprite; // mc>=1.21.9
+        //return Minecraft.getInstance().getAtlasManager().getAtlasOrThrow(net.minecraft.data.AtlasIds.BLOCKS)::getSprite; // mc>=1.21.9 mc<=1.21.10
+        //return Minecraft.getInstance().getAtlasManager().getAtlasOrThrow(net.minecraft.data.AtlasIds.ITEMS)::getSprite; // mc>=1.21.11
+    }
+
+    /**
+     * @param id sprite id as registered for a card or symbol
+     * @return the sprite the renderer draws for it, the missing texture if its atlas has none. Client only.
+     */
+    public static TextureAtlasSprite sprite(ResourceLocation id) { // mc<=1.21.10
+    //public static TextureAtlasSprite sprite(Identifier id) { // mc>=1.21.11
+        return atlas().apply(id);
     }
 
     private static RenderType cardType() {
-        return Sheets.cutoutBlockSheet(); // mc<=26.1
-        //return Sheets.cutoutBlockItemSheet(); // mc>=26.2
+        return Sheets.cutoutBlockSheet(); // mc<=1.21.10
+        //return RenderTypes.entityCutout(TextureAtlas.LOCATION_ITEMS); // mc>=1.21.11 mc<=1.21.11
+        //return RenderTypes.entityCutoutCull(TextureAtlas.LOCATION_ITEMS); // mc>=26.1 mc<=26.1
+        //return Sheets.cutoutItemSheet(); // mc>=26.2
     }
 
     private static RenderType dynamicType(ResourceLocation tex) { // mc<=1.21.10
