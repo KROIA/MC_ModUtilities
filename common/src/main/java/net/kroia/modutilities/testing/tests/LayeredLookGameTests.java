@@ -27,6 +27,23 @@ public class LayeredLookGameTests extends TestSuite {
         addTest("layered_registry_resolver_precedence", this::resolverPrecedence);
         addTest("layered_editor_buttons_below_card_strip", this::buttonsBelowStrip);
         addTest("layered_look_survives_stack_save_and_sync", this::stackSaveAndSync);
+        addTest("layered_sprites_resolve_in_renderer_atlas", this::spritesInRendererAtlas);
+    }
+
+    /** A sprite missing from the renderer's atlas is drawn with the missing texture (MU-212). */
+    private TestResult spritesInRendererAtlas() {
+        if (!net.kroia.modutilities.UtilitiesPlatform.isClient()) return pass("client only");
+        var stick = net.minecraft.resources.ResourceLocation.withDefaultNamespace("item/stick"); // mc<=1.21.10
+        //var stick = net.minecraft.resources.Identifier.withDefaultNamespace("item/stick"); // mc>=1.21.11
+        var ids = new java.util.ArrayList<>(List.of(stick)); // vanilla item, so MU alone checks the atlas too
+        for (var base : LayeredLookRegistry.bases()) ids.add(base.cardSprite());
+        for (var symbol : LayeredLookRegistry.allSymbols()) if (!symbol.isDynamic()) ids.add(symbol.sprite());
+        for (var id : ids) {
+            TestResult r = assertEquals("sprite " + id, id,
+                    net.kroia.modutilities.layered.client.LayeredItemRenderer.sprite(id).contents().name());
+            if (!r.passed()) return r;
+        }
+        return pass(ids.size() + " sprites resolved");
     }
 
     /** A crafted icon must still be there after a restart (item codec) and on other players' screens (stream codec). */
