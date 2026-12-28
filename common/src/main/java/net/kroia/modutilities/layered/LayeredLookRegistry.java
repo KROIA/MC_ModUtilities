@@ -64,7 +64,7 @@ public final class LayeredLookRegistry {
      * A base item that uses the layered look.
      *
      * @param item       supplier of the item (resolved lazily, after registration)
-     * @param cardSprite blocks-atlas sprite of the card (e.g. {@code mymod:item/blank_card}); transparent texels
+     * @param cardSprite item-atlas sprite (blocks atlas up to 1.21.10) of the card (e.g. {@code mymod:item/blank_card}); transparent texels
      *                   become the item's silhouette
      * @param slots      per-layer placement, at least {@link LayeredLook#MAX_LAYERS} entries
      * @param lookResolver       optional per-stack look (see {@link #resolveLook}); called every frame on the render
@@ -99,7 +99,7 @@ public final class LayeredLookRegistry {
      * A selectable symbol.
      *
      * @param id      layer symbol id (what {@link ItemLayer#symbol()} stores), {@code namespace:name}
-     * @param sprite  blocks-atlas sprite used by the item renderer ({@code namespace:item/<folder>/<name>})
+     * @param sprite  item-atlas sprite (blocks atlas up to 1.21.10) used by the item renderer ({@code namespace:item/<folder>/<name>})
      * @param texture file texture used by the editor grid ({@code namespace:textures/item/<folder>/<name>.png});
      *                for a dynamic symbol the location of a registered {@code DynamicTexture}, also drawn by the renderer
      */
@@ -134,7 +134,7 @@ public final class LayeredLookRegistry {
      * Registers a base item with the {@link #DEFAULT_SLOTS}.
      *
      * @param item       supplier of the item
-     * @param cardSprite blocks-atlas sprite of the card
+     * @param cardSprite item-atlas sprite (blocks atlas up to 1.21.10) of the card
      */
     public static void registerBase(Supplier<? extends Item> item, ResourceLocation cardSprite) { // mc<=1.21.10
     //public static void registerBase(Supplier<? extends Item> item, Identifier cardSprite) { // mc>=1.21.11
@@ -145,7 +145,7 @@ public final class LayeredLookRegistry {
      * Registers a base item with custom layer placement.
      *
      * @param item       supplier of the item
-     * @param cardSprite blocks-atlas sprite of the card
+     * @param cardSprite item-atlas sprite (blocks atlas up to 1.21.10) of the card
      * @param slots      placement per layer index; shorter lists are padded with {@link #DEFAULT_SLOTS}
      */
     public static synchronized void registerBase(Supplier<? extends Item> item, ResourceLocation cardSprite, List<LayerSlot> slots) { // mc<=1.21.10
