@@ -53,6 +53,10 @@ public class PersistenceTests extends TestSuite {
         // Unreadable saves must never look like partial or empty data (BS-378)
         addTest("DataPersistence_chunkedLoad_damagedChunkGivesNull", this::testChunkedLoadDamagedChunkGivesNull);
         addTest("DataPersistence_chunkedLoad_missingAndEmptyAreEmpty", this::testChunkedLoadMissingAndEmptyAreEmpty);
+        addTest("DataPersistence_chunkedLoad_numericChunkOrder", this::testChunkedLoadNumericChunkOrder);
+        addTest("DataPersistence_chunkedLoad_gapInNumbersGivesNull", this::testChunkedLoadGapInNumbersGivesNull);
+        addTest("DataPersistence_chunkedLoad_missingChunkGivesNull", this::testChunkedLoadMissingChunkGivesNull);
+        addTest("DataPersistence_chunkedLoad_withoutChunkCountLoads", this::testChunkedLoadWithoutChunkCountLoads);
 
         // Timer save/load regression tests (Issue #15)
         addTest("timer_save_load_preserves_isRunning", this::testTimerSaveLoadPreservesIsRunning);
@@ -349,11 +353,11 @@ public class PersistenceTests extends TestSuite {
             DataPersistence persistence = quietPersistence(dir);
             persistence.errorLogger = null; // the errors are expected
             Path mapDir = dir.resolve("map");
-            if (!persistence.saveDataCompoundList(mapDir.resolve("bad"), markerList(1, 3))
-                    || !persistence.saveDataCompoundList(mapDir.resolve("good"), markerList(2, 3)))
+            if (!persistence.saveDataCompoundList(mapDir.resolve("good"), markerList(2, 3))
+                    || !writeChunk(persistence, mapDir.resolve("bad"), 0, 1)
+                    || !writeChunk(persistence, mapDir.resolve("bad"), 1, 1))
                 return fail("save returned false");
-            Path chunk = mapDir.resolve("bad").resolve("chunk_1.nbt"); // second chunk: a copy of the first
-            Files.copy(mapDir.resolve("bad").resolve("chunk_0.nbt"), chunk);
+            Path chunk = mapDir.resolve("bad").resolve("chunk_1.nbt");
             ListTag both = persistence.readDataCompoundList(mapDir.resolve("bad"));
             if (both == null || both.size() != 6 || markerOf(both) != 1) return fail("Both chunks should read, got " + both);
 
@@ -405,6 +409,125 @@ public class PersistenceTests extends TestSuite {
             if (map == null || map.size() != 1 || map.get("empty") == null || !map.get("empty").isEmpty())
                 return fail("Saved empty list should round-trip, got " + map);
             return pass("Missing and empty saves are empty");
+        } finally {
+            deleteTree(dir);
+        }
+    }
+
+    /** Writes chunk_[number].nbt with 3 marker entries and no chunk count, like older versions did. */
+    private static boolean writeChunk(DataPersistence persistence, Path folder, int number, int marker) throws IOException {
+        Files.createDirectories(folder);
+        CompoundTag chunk = new CompoundTag();
+        chunk.put("data", markerList(marker, 3));
+        return persistence.saveDataCompound(folder.resolve("chunk_" + number + ".nbt"), chunk);
+    }
+
+    /** Entries so large that each one gets its own chunk file. */
+    private static ListTag oneChunkPerEntry(int count) {
+        ListTag list = new ListTag();
+        for (int i = 0; i < count; i++) {
+            CompoundTag entry = new CompoundTag();
+            entry.putInt("marker", i);
+            entry.putByteArray("payload", new byte[1_100_000]);
+            list.add(entry);
+        }
+        return list;
+    }
+
+    /** MU-213: chunk_10 and chunk_11 come after chunk_9, not after chunk_1. */
+    private TestResult testChunkedLoadNumericChunkOrder() {
+        Path dir;
+        try { dir = Files.createTempDirectory("modutil_test_order"); }
+        catch (IOException e) { return fail("Failed to create temp directory: " + e.getMessage()); }
+        try {
+            DataPersistence persistence = quietPersistence(dir);
+            Path mapDir = dir.resolve("map");
+            if (!persistence.saveDataCompoundList(mapDir.resolve("big"), oneChunkPerEntry(12))) return fail("save returned false");
+            if (!Files.exists(mapDir.resolve("big").resolve("chunk_11.nbt"))) return fail("Expected 12 chunk files");
+            ListTag loaded = persistence.readDataCompoundList(mapDir.resolve("big"));
+            var map = persistence.readDataCompoundListMap(mapDir);
+            if (loaded == null || loaded.size() != 12 || map == null) return fail("Expected 12 entries, got null or fewer");
+            for (int i = 0; i < 12; i++) {
+                if (NbtCompat.getInt(NbtCompat.getCompound(loaded, i), "marker") != i
+                        || NbtCompat.getInt(NbtCompat.getCompound(map.get("big"), i), "marker") != i)
+                    return fail("Entry " + i + " is out of order");
+            }
+            return pass("12 chunks kept their order");
+        } finally {
+            deleteTree(dir);
+        }
+    }
+
+    /** BS-378: saves without a chunk count still reveal a missing first or middle chunk. */
+    private TestResult testChunkedLoadGapInNumbersGivesNull() {
+        Path dir;
+        try { dir = Files.createTempDirectory("modutil_test_gap"); }
+        catch (IOException e) { return fail("Failed to create temp directory: " + e.getMessage()); }
+        try {
+            DataPersistence persistence = quietPersistence(dir);
+            persistence.errorLogger = null; // the errors are expected
+            for (int[] numbers : new int[][]{{0, 2}, {1, 2}}) {
+                Path mapDir = dir.resolve("map" + numbers[0]);
+                for (int number : numbers)
+                    if (!writeChunk(persistence, mapDir.resolve("list"), number, 1)) return fail("save returned false");
+                String kind = "chunks " + Arrays.toString(numbers);
+                if (persistence.readDataCompoundList(mapDir.resolve("list")) != null) return fail(kind + ": list should be null");
+                if (persistence.readDataCompoundListMap(mapDir) != null) return fail(kind + ": map should be null");
+            }
+            return pass("A gap in the chunk numbers gives null");
+        } catch (IOException e) {
+            return fail("I/O error: " + e.getMessage());
+        } finally {
+            deleteTree(dir);
+        }
+    }
+
+    /** BS-378: the stored chunk count reveals any missing (also the last) or surplus chunk file. */
+    private TestResult testChunkedLoadMissingChunkGivesNull() {
+        Path dir;
+        try { dir = Files.createTempDirectory("modutil_test_missing"); }
+        catch (IOException e) { return fail("Failed to create temp directory: " + e.getMessage()); }
+        try {
+            DataPersistence persistence = quietPersistence(dir);
+            persistence.errorLogger = null; // the errors are expected
+            Path mapDir = dir.resolve("map");
+            Path folder = mapDir.resolve("list");
+            for (String change : new String[]{"-chunk_1", "-chunk_2", "-chunk_0", "+chunk_3"}) {
+                if (!persistence.saveDataCompoundList(folder, oneChunkPerEntry(3))) return fail("save returned false");
+                Path file = folder.resolve(change.substring(1) + ".nbt");
+                if (change.startsWith("-")) Files.delete(file);
+                else Files.copy(folder.resolve("chunk_2.nbt"), file);
+                if (persistence.readDataCompoundList(folder) != null) return fail(change + ": list should be null");
+                if (persistence.readDataCompoundListMap(mapDir) != null) return fail(change + ": map should be null");
+            }
+            return pass("Missing and surplus chunk files give null");
+        } catch (IOException e) {
+            return fail("I/O error: " + e.getMessage());
+        } finally {
+            deleteTree(dir);
+        }
+    }
+
+    /** Saves of older versions load without a chunk count; foreign files do not count as chunks. */
+    private TestResult testChunkedLoadWithoutChunkCountLoads() {
+        Path dir;
+        try { dir = Files.createTempDirectory("modutil_test_nocount"); }
+        catch (IOException e) { return fail("Failed to create temp directory: " + e.getMessage()); }
+        try {
+            DataPersistence persistence = quietPersistence(dir);
+            persistence.errorLogger = null;
+            Path folder = dir.resolve("list");
+            if (!writeChunk(persistence, folder, 0, 1) || !writeChunk(persistence, folder, 1, 1)) return fail("save returned false");
+            Files.write(folder.resolve("chunk_0 - copy.nbt"), new byte[]{1, 2, 3});
+            ListTag loaded = persistence.readDataCompoundList(folder);
+            if (loaded == null || loaded.size() != 6 || markerOf(loaded) != 1) return fail("Expected 6 entries, got " + loaded);
+
+            Files.delete(folder.resolve("chunk_0.nbt"));
+            Files.delete(folder.resolve("chunk_1.nbt"));
+            if (persistence.readDataCompoundList(folder) != null) return fail("Only foreign files must not read as empty");
+            return pass("Saves without a chunk count load");
+        } catch (IOException e) {
+            return fail("I/O error: " + e.getMessage());
         } finally {
             deleteTree(dir);
         }
