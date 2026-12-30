@@ -91,6 +91,11 @@ public class QuestionScreen extends GuiScreen {
         return this;
     }
 
+    /** The screen the window returns to, may be null; mods use it to forward updates to the screen below while a question is open. */
+    public Screen getParent() {
+        return screenBelow;
+    }
+
     public QuestionWindow getWindow() {
         return window;
     }
