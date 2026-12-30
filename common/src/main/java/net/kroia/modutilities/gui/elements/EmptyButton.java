@@ -157,12 +157,25 @@ public class EmptyButton extends GuiElement {
     }
     /**
      * Sets whether the button should react to mouse clicks.
-     * Disabled buttons still render but ignore input.
+     * A not-clickable button ignores input and is drawn dimmed, like a non-interactive one.
      * @param clickable {@code true} to enable clicks, {@code false} to disable
      */
     public void setClickable(boolean clickable)
     {
         isClickable = clickable;
+    }
+    /** Not clickable looks like non-interactive; no second overlay below a non-interactive parent. */
+    @Override
+    public boolean isDrawnDisabled()
+    {
+        if(!isInteractive())
+            return true;
+        if(isClickable)
+            return false;
+        for(GuiElement element = getParent(); element != null; element = element.getParent())
+            if(!element.isInteractive())
+                return false;
+        return true;
     }
     /**
      * Sets which mouse button triggers the click callbacks.

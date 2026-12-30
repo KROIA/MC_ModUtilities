@@ -9,6 +9,7 @@ import net.kroia.modutilities.setting.ModSettings;
 import net.kroia.modutilities.setting.Setting;
 import net.kroia.modutilities.setting.SettingsGroup;
 import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -132,7 +133,8 @@ public final class ClientGuiSettings extends ModSettings {
         get().gui.guiScale.set(next);
         get().saveSettings(PATH.toString());
         int px = Gui.pixelGuiScale(next, max, mcScale);
-        feedback = "GUI scale: " + (next == 0 ? "Auto (" + px + ")" : next < 0 ? "Minecraft (" + px + ")" : String.valueOf(px));
+        feedback = Component.translatable("gui.modutilities.gui_scale", next == 0 ? Component.translatable("gui.modutilities.gui_scale.auto", px)
+                : next < 0 ? Component.translatable("gui.modutilities.gui_scale.minecraft", px) : String.valueOf(px)).getString();
         feedbackUntil = System.currentTimeMillis() + 2000;
         return true;
     }

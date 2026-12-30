@@ -607,7 +607,7 @@ public class TextBox extends GuiElement {
             {
                 if(isControlDown)
                 {
-                    String clipboard = getRoot() != null ? getRoot().getInputProvider().getClipboard() : "";
+                    String clipboard = commaToPoint(getRoot() != null ? getRoot().getInputProvider().getClipboard() : "");
                     String newText = text;
                     int currentCursorPosTmp = currentCursorPos;
                     if(hasValidSelection())
@@ -941,6 +941,8 @@ public class TextBox extends GuiElement {
         if(!isFocused())
             return false;
 
+        if(codePoint == ',' && isDecimalRule())
+            codePoint = '.';
         if(canConsume(codePoint))
         {
             if(hasValidSelection())
@@ -967,6 +969,15 @@ public class TextBox extends GuiElement {
             return true;
         }
         return false;
+    }
+    /** A rule that takes decimal numbers but no letters and no comma. */
+    private boolean isDecimalRule() {
+        return ("1.5".matches(matchRegex) || "-1.5".matches(matchRegex))
+                && !"1,5".matches(matchRegex) && !"a".matches(matchRegex);
+    }
+    /** In a decimal box a comma means the decimal point. */
+    private String commaToPoint(String input) {
+        return isDecimalRule() ? input.replace(',', '.') : input;
     }
     private boolean hasValidSelection() {
         if (selectionCursonIdxStart < 0 || selectionCursonIdxEnd < 0) return false;
