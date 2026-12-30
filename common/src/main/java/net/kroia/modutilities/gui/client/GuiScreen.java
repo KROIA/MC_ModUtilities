@@ -5,6 +5,7 @@ import net.kroia.modutilities.gui.InputConstants;
 import net.kroia.modutilities.gui.elements.base.GuiElement;
 import net.kroia.modutilities.gui.geometry.Point;
 import net.kroia.modutilities.gui.jei.JeiOverlayControl;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics; // mc>=1.20.1 mc<=1.21.11
 //import net.minecraft.client.gui.GuiGraphicsExtractor; // mc>=26.1
@@ -36,7 +37,8 @@ public abstract class GuiScreen extends Screen {
     protected final Gui gui;
     protected final Screen parent;
     private final ClientGraphics clientGraphics;
-    protected boolean debugKeysEnabled = true;
+    /** F3 to F6 are developer keys: off unless the mod was built with the dev features. */
+    protected boolean debugKeysEnabled = net.kroia.modutilities.ModUtilitiesMod.ENABLE_DEV_FEATURES;
     protected boolean enableGizmos = false;
     protected boolean enableBackground = true;
     protected boolean enableForeground = true;
@@ -630,6 +632,11 @@ public abstract class GuiScreen extends Screen {
         );
     }
 
+    /** @return whether this key closes a screen: the player's inventory key, unless an element has the focus */
+    public static boolean isCloseKey(Gui gui, KeyMapping inventoryKey, int keyCode, int scanCode) {
+        return gui.getFocusedElement() == null && InputCompat.matchesKey(inventoryKey, keyCode, scanCode);
+    }
+
     // Overrides Screen up to mc 1.21.8; called through the event bridges below on mc 1.21.9+.
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
 
@@ -667,7 +674,7 @@ public abstract class GuiScreen extends Screen {
             ret = super.keyPressed(new net.minecraft.client.input.KeyEvent(keyCode, scanCode, modifiers)); // mc>=1.21.9
             if(ret)
                 return true;
-            if(keyCode == InputConstants.KEY_E) {
+            if(isCloseKey(gui, Minecraft.getInstance().options.keyInventory, keyCode, scanCode)) {
                 onClose();
                 return true;
             }

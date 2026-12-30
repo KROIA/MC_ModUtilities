@@ -172,7 +172,7 @@ public class ItemSelectionView extends GuiElement {
 
 
 
-    private static final Component SEARCH_LABEL = Component.translatable("gui.modutilities.search");
+    private static final Component SEARCH_LABEL = Component.translatable("gui.modutilities.search_item");
     private static final Component ITEMS_LABEL = Component.translatable("gui.modutilities.items");
 
 
@@ -239,6 +239,7 @@ public class ItemSelectionView extends GuiElement {
         itemsLabel = new Label(ITEMS_LABEL.getString());
         itemsLabel.setAlignment(GuiElement.Alignment.BOTTOM);
         searchField = new TextBox();
+        searchField.setMaxChars(50);
         searchField.setOnTextChanged((s)->updateFilter());
         listView = new VerticalListView();
         layoutGrid = new LayoutGrid(1, 0, false, false,0,0, GuiElement.Alignment.TOP);
