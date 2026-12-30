@@ -94,15 +94,11 @@ public abstract class GuiScreen extends Screen {
         ensureFallbackGraphics();
     }
 
-    /**
-     * Returns the client graphics backend used by the embedded Gui.
-     *
-     * @return the {@link ClientGraphics} instance
-     */
     private static boolean fallbackInitialized = false;
 
     private static void ensureFallbackGraphics() {
-        if (!fallbackInitialized) {
+        // The fallback serves only the installing thread; a screen built elsewhere must not take it from the render thread.
+        if (!fallbackInitialized && Minecraft.getInstance().isSameThread()) {
             ClientGraphics fallback = new ClientGraphics();
             fallback.setFont(Minecraft.getInstance().font);
             Gui.setFallbackGraphics(fallback);
@@ -110,6 +106,11 @@ public abstract class GuiScreen extends Screen {
         }
     }
 
+    /**
+     * Returns the client graphics backend used by the embedded Gui.
+     *
+     * @return the {@link ClientGraphics} instance
+     */
     public ClientGraphics getClientGraphics() {
         return clientGraphics;
     }
