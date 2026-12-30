@@ -132,17 +132,13 @@ public class ContainerView<T extends AbstractContainerMenu> extends GuiElement i
     private boolean isSameInventory(Slot pSlot, Slot pOtherSlot) {
         return pSlot != null && pOtherSlot != null && pSlot.container == pOtherSlot.container;
     }
-    private boolean isActiveAndMatches(KeyMapping key, int keySym, int scanCode) {
-        if(InputCompat.matchesKey(key, keySym, scanCode)) {
-            return key.isDefault();
-        }
-        return false;
+    /** @return whether the mapping is bound to this keyboard key, default binding or not */
+    public static boolean isActiveAndMatches(KeyMapping key, int keySym, int scanCode) {
+        return InputCompat.matchesKey(key, keySym, scanCode);
     }
-    private boolean isActiveAndMatches(KeyMapping key, int mouseButton) {
-        if(InputCompat.matchesMouse(key, mouseButton)) {
-            return key.isDefault();
-        }
-        return false;
+    /** @return whether the mapping is bound to this mouse button, default binding or not */
+    public static boolean isActiveAndMatches(KeyMapping key, int mouseButton) {
+        return InputCompat.matchesMouse(key, mouseButton);
     }
 
     @Override
@@ -701,9 +697,10 @@ public class ContainerView<T extends AbstractContainerMenu> extends GuiElement i
     /**
      * Handles keyboard input for the view.
      * <p>
-     * Closes the screen when the inventory key is pressed and no element has
-     * focus, picks/clones items via the configured pick key, throws items via
-     * the drop key, and forwards hotbar swap keys to the menu.
+     * Closes the screen when the inventory key is pressed, picks/clones items
+     * via the configured pick key, throws items via the drop key, and forwards
+     * hotbar swap keys to the menu. Does nothing while an element has focus:
+     * the key belongs to the text being typed.
      *
      * @param pKeyCode   the key code
      * @param pScanCode  the scan code (26.3+: the layout key code)
@@ -713,9 +710,10 @@ public class ContainerView<T extends AbstractContainerMenu> extends GuiElement i
     public boolean keyPressed(int pKeyCode, int pScanCode, int pModifiers) {
         if (super.keyPressed(pKeyCode, pScanCode, pModifiers)) {
             return true;
+        } else if (getGui() != null && getGui().getFocusedElement() != null) {
+            return false;
         } else if (isActiveAndMatches(this.minecraft.options.keyInventory, pKeyCode, pScanCode)) {
-            Gui gui = getGui();
-            if(gui != null && gui.getFocusedElement() == null)
+            if (getGui() != null)
                 this.onClose();
             return true;
         } else {

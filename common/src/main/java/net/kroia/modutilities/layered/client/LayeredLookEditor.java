@@ -28,7 +28,8 @@ import java.util.function.Supplier;
  * Editor widget for a {@link LayeredLook}: preview of the base item, a layer list (add, remove, move up/down,
  * at most {@link LayeredLook#MAX_LAYERS}), a symbol grid for the selected layer, tint swatches plus a hex field,
  * an optional card colour strip
- * and OK/Cancel in the last row. An optional extra tab supplied by the caller is shown next to the layer tab.
+ * and OK/Cancel in the last row. An optional extra tab supplied by the caller is shown next to the layer tab;
+ * OK/Cancel stay visible on both tabs, unless the extra tab finishes the editor itself (see {@link ExtraTab}).
  * A button switches the symbol grid to an item picker, so a layer can show a game item instead of a symbol
  * (see {@link ItemLayer}). The preview draws the same canvas box as the renderer (faint outline).
  * Every control has a hover tooltip (lang keys {@code gui.modutilities.layered.*}).
@@ -46,12 +47,29 @@ public class LayeredLookEditor extends GuiElement {
      *  is then 240 px high, the smallest screen height Minecraft scales to: do not grow it. */
     private static final int CARD_ROW = 50;
 
-    /** Caller supplied tab. @param title tab title @param content tab content, sized by the tab element */
-    public record ExtraTab(String title, GuiElement content) {}
+    /**
+     * Caller supplied tab.
+     *
+     * @param title     tab title
+     * @param content   tab content, sized to the area above OK/Cancel (full tab height with {@code ownFinish})
+     * @param ownFinish true if the tab has its own button that finishes the editor: OK/Cancel then stay on the
+     *                  layer tab only and the content gets the full height
+     */
+    public record ExtraTab(String title, GuiElement content, boolean ownFinish) {
+        /** A tab without its own finishing button: OK/Cancel stay visible on it. */
+        public ExtraTab(String title, GuiElement content) {
+            this(title, content, false);
+        }
+    }
 
     private static final int[] PALETTE = {
             0xFFFFFFFF, 0xFFD0D0D0, 0xFF808080, 0xFF303030, 0xFFE03030, 0xFFE07020, 0xFFE0D020, 0xFF80D020,
             0xFF20A020, 0xFF20C0A0, 0xFF20A0E0, 0xFF2040E0, 0xFF8020E0, 0xFFE020C0, 0xFFE08090, 0xFF804020};
+
+    /** @return a copy of the 16 colours of the tint swatches (ARGB) */
+    public static int[] palette() {
+        return PALETTE.clone();
+    }
 
     private final Item baseItem;
     private final List<Symbol> symbols;
@@ -65,7 +83,7 @@ public class LayeredLookEditor extends GuiElement {
     private final Frame mainPanel;
     private final Preview preview = new Preview();
     private final List<Cell> rows = new ArrayList<>();
-    private final Button addButton, removeButton, upButton, downButton, okButton, cancelButton;
+    private final Button addButton, removeButton, upButton, downButton;
     private final SymbolGrid grid;
     private final ItemSelectionView itemPicker;
     private final Button modeButton;
@@ -171,23 +189,19 @@ public class LayeredLookEditor extends GuiElement {
         modeButton.setHoverTooltipSupplier(() -> tip("mode"));
         mainPanel.addChild(modeButton);
 
-        int btnX = COL_B + (COL_B_W - 166) / 2;
-        okButton = mkButton(Component.translatable("gui.modutilities.ok").getString(), btnX, buttonRowY(showCardTint), "ok",
-                () -> onOk.accept(currentLook()));
-        okButton.setSize(90, 18);
-        cancelButton = mkButton(Component.translatable("gui.modutilities.cancel").getString(), btnX + 96, buttonRowY(showCardTint), "cancel", onCancel);
-        cancelButton.setSize(70, 18);
-
         if (showCardTint) {
             Cell label = new Cell(c -> c.drawText(Component.translatable("gui.modutilities.layered.card_tint").getString(), 0, 12, 0xFFFFFFFF),
                     null, () -> tip("card_tint"));
-            label.setBounds(6, HEIGHT, 62, 30);
+            // "Card colour" is wider in some languages (German): the swatches move right to make room for it
+            int swatchX = Math.max(70, 6 + Minecraft.getInstance().font.width(
+                    Component.translatable("gui.modutilities.layered.card_tint").getString()) + 6);
+            label.setBounds(6, HEIGHT, swatchX - 8, 30);
             mainPanel.addChild(label);
             SwatchRow cardSwatches = new SwatchRow(PALETTE, this::pickCardTint);
-            cardSwatches.setBounds(70, HEIGHT, 8 * 17 - 3, 30);
+            cardSwatches.setBounds(swatchX, HEIGHT, 8 * 17 - 3, 30);
             cardSwatches.setHoverTooltipSupplier(() -> tip("card_tint"));
             mainPanel.addChild(cardSwatches);
-            cardHexBox = new TextBox(210, HEIGHT, 56);
+            cardHexBox = new TextBox(swatchX + 140, HEIGHT, 56);
             cardHexBox.setMaxChars(7);
             cardHexBox.setMatchRegex("#?[0-9a-fA-F]{0,6}");
             cardHexBox.setOnTextChanged(this::cardHexTyped);
@@ -197,7 +211,7 @@ public class LayeredLookEditor extends GuiElement {
                 c.drawRect(0, 0, c.getWidth(), c.getHeight(), 0xFF000000);
                 c.drawRect(1, 1, c.getWidth() - 2, c.getHeight() - 2, cardTint | 0xFF000000);
             }, null, () -> tip("card_tint"));
-            cardPreview.setBounds(270, HEIGHT, 15, 15);
+            cardPreview.setBounds(swatchX + 200, HEIGHT, 15, 15);
             mainPanel.addChild(cardPreview);
         }
 
@@ -225,14 +239,31 @@ public class LayeredLookEditor extends GuiElement {
         rotCells.add(addRot(new Cell(c -> paintRotButton(c, Component.translatable("gui.modutilities.layered.rot_reset").getString()),
                 () -> setRotation(0, 0, 0), () -> tip("rot_reset")), 6, 157, 94));
 
+        boolean ownFinish = hasExtra && extra.ownFinish();
         if (hasExtra) {
             TabElement tabs = new TabElement();
             tabs.addTab(Component.translatable("gui.modutilities.layered.tab_layers").getString(), mainPanel);
-            tabs.addTab(extra.title(), extra.content());
+            // unless the tab finishes on its own, the wrapper keeps the caller's content above the OK/Cancel row
+            Frame extraPanel = new Frame() {
+                @Override protected void layoutChanged() {
+                    extra.content().setBounds(0, 0, getWidth(), buttonRowY(showCardTint) - 2);
+                }
+            };
+            extraPanel.setEnableBackground(false);
+            extraPanel.setEnableOutline(false);
+            if (!ownFinish) extraPanel.addChild(extra.content());
+            tabs.addTab(extra.title(), ownFinish ? extra.content() : extraPanel);
             addChild(tabs);
         } else {
             addChild(mainPanel);
         }
+        // OK/Cancel belong to the editor (added last: drawn above the tab area), or to the layer tab with ownFinish
+        GuiElement buttonParent = ownFinish ? mainPanel : this;
+        int btnX = COL_B + (COL_B_W - 166) / 2;
+        int btnY = (hasExtra && !ownFinish ? TAB_BAR : 0) + buttonRowY(showCardTint);
+        footerButton(buttonParent, Component.translatable("gui.modutilities.ok").getString(), btnX, btnY, 90, "ok",
+                () -> onOk.accept(currentLook()));
+        footerButton(buttonParent, Component.translatable("gui.modutilities.cancel").getString(), btnX + 96, btnY, 70, "cancel", onCancel);
         setEnableBackground(false);
         setEnableOutline(false);
         setSize(WIDTH, getPreferredHeight());
@@ -241,7 +272,7 @@ public class LayeredLookEditor extends GuiElement {
 
     /**
      * @param showCardTint true if the card colour strip (30 px, at y = {@link #HEIGHT}) is shown
-     * @return y of the OK/Cancel row inside the layer tab: the last row, below the strip if there is one
+     * @return y of the OK/Cancel row, counted from the top of the tab content: the last row, below the strip if there is one
      */
     public static int buttonRowY(boolean showCardTint) {
         return showCardTint ? HEIGHT + 31 : HEIGHT - 22;
@@ -440,6 +471,14 @@ public class LayeredLookEditor extends GuiElement {
         return b;
     }
 
+    private void footerButton(GuiElement parent, String text, int x, int y, int w, String tipKey, Runnable action) {
+        Button b = new Button(text);
+        b.setBounds(x, y, w, 18);
+        b.setOnFallingEdge(action);
+        b.setHoverTooltipSupplier(() -> tip(tipKey));
+        parent.addChild(b);
+    }
+
     private static String tip(String key) {
         return Component.translatable("gui.modutilities.layered." + key + ".tooltip").getString();
     }
@@ -605,6 +644,6 @@ public class LayeredLookEditor extends GuiElement {
     @Override protected void render() {}
 
     @Override protected void layoutChanged() {
-        for (GuiElement c : getChilds()) c.setBounds(0, 0, getWidth(), getHeight());
+        getChilds().get(0).setBounds(0, 0, getWidth(), getHeight()); // tabs or layer panel; OK/Cancel keep their place
     }
 }
