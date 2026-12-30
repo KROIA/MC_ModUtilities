@@ -15,6 +15,8 @@ import net.minecraft.nbt.ListTag;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.HashMap;
 import java.util.Map;
 
 public class PersistenceTests extends TestSuite {
@@ -47,6 +49,10 @@ public class PersistenceTests extends TestSuite {
         addTest("DataPersistence_chunkedLoad_recoversOldFolder", this::testChunkedLoadRecoversOldFolder);
         addTest("DataPersistence_chunkedLoad_ignoresTempFolder", this::testChunkedLoadIgnoresTempFolder);
         addTest("DataPersistence_chunked_dottedNamesRoundTrip", this::testChunkedDottedNamesRoundTrip);
+
+        // Unreadable saves must never look like partial or empty data (BS-378)
+        addTest("DataPersistence_chunkedLoad_damagedChunkGivesNull", this::testChunkedLoadDamagedChunkGivesNull);
+        addTest("DataPersistence_chunkedLoad_missingAndEmptyAreEmpty", this::testChunkedLoadMissingAndEmptyAreEmpty);
 
         // Timer save/load regression tests (Issue #15)
         addTest("timer_save_load_preserves_isRunning", this::testTimerSaveLoadPreservesIsRunning);
@@ -329,6 +335,76 @@ public class PersistenceTests extends TestSuite {
             return assertFalse("Next save removes the stale temp folder", Files.exists(dir.resolve("list.tmp")));
         } catch (IOException e) {
             return fail("I/O error: " + e.getMessage());
+        } finally {
+            deleteTree(dir);
+        }
+    }
+
+    /** BS-378: one bad chunk (garbage, or no "data") gives null for list and map, and no file is touched. */
+    private TestResult testChunkedLoadDamagedChunkGivesNull() {
+        Path dir;
+        try { dir = Files.createTempDirectory("modutil_test_damaged"); }
+        catch (IOException e) { return fail("Failed to create temp directory: " + e.getMessage()); }
+        try {
+            DataPersistence persistence = quietPersistence(dir);
+            persistence.errorLogger = null; // the errors are expected
+            Path mapDir = dir.resolve("map");
+            if (!persistence.saveDataCompoundList(mapDir.resolve("bad"), markerList(1, 3))
+                    || !persistence.saveDataCompoundList(mapDir.resolve("good"), markerList(2, 3)))
+                return fail("save returned false");
+            Path chunk = mapDir.resolve("bad").resolve("chunk_1.nbt"); // second chunk: a copy of the first
+            Files.copy(mapDir.resolve("bad").resolve("chunk_0.nbt"), chunk);
+            ListTag both = persistence.readDataCompoundList(mapDir.resolve("bad"));
+            if (both == null || both.size() != 6 || markerOf(both) != 1) return fail("Both chunks should read, got " + both);
+
+            CompoundTag noData = new CompoundTag();
+            noData.putInt("other", 1);
+            for (boolean garbage : new boolean[]{true, false}) {
+                if (garbage) Files.write(chunk, new byte[]{1, 2, 3, 4, 5});
+                else if (!persistence.saveDataCompound(chunk, noData)) return fail("save of chunk without data failed");
+                String kind = garbage ? "garbage chunk" : "chunk without data";
+                Map<Path, String> before = snapshot(dir);
+                if (persistence.readDataCompoundList(mapDir.resolve("bad")) != null) return fail(kind + ": list should be null");
+                if (persistence.readDataCompoundListMap(mapDir) != null) return fail(kind + ": map should be null");
+                if (!before.equals(snapshot(dir))) return fail(kind + ": files changed by reading");
+            }
+            return pass("Damaged chunk gives null and leaves the files alone");
+        } catch (IOException e) {
+            return fail("I/O error: " + e.getMessage());
+        } finally {
+            deleteTree(dir);
+        }
+    }
+
+    /** Every file below {@code dir} with its bytes. */
+    private static Map<Path, String> snapshot(Path dir) throws IOException {
+        Map<Path, String> files = new HashMap<>();
+        try (var walk = Files.walk(dir)) {
+            for (Path file : walk.filter(Files::isRegularFile).toList())
+                files.put(file, Arrays.toString(Files.readAllBytes(file)));
+        }
+        return files;
+    }
+
+    /** A never-saved folder and a saved empty list are empty, not an error. */
+    private TestResult testChunkedLoadMissingAndEmptyAreEmpty() {
+        Path dir;
+        try { dir = Files.createTempDirectory("modutil_test_empty"); }
+        catch (IOException e) { return fail("Failed to create temp directory: " + e.getMessage()); }
+        try {
+            DataPersistence persistence = quietPersistence(dir);
+            persistence.errorLogger = null; // "Folder does not exist" is expected
+            ListTag missing = persistence.readDataCompoundList(dir.resolve("missing"));
+            if (missing == null || !missing.isEmpty()) return fail("Missing list folder should give an empty list");
+            var missingMap = persistence.readDataCompoundListMap(dir.resolve("missingMap"));
+            if (missingMap == null || !missingMap.isEmpty()) return fail("Missing map folder should give an empty map");
+
+            Path mapDir = dir.resolve("map");
+            if (!persistence.saveDataCompoundListMap(mapDir, Map.of("empty", new ListTag()))) return fail("save returned false");
+            var map = persistence.readDataCompoundListMap(mapDir);
+            if (map == null || map.size() != 1 || map.get("empty") == null || !map.get("empty").isEmpty())
+                return fail("Saved empty list should round-trip, got " + map);
+            return pass("Missing and empty saves are empty");
         } finally {
             deleteTree(dir);
         }

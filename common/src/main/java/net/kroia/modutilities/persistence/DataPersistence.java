@@ -8,6 +8,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonSyntaxException;
 import com.google.gson.reflect.TypeToken;
 import net.minecraft.nbt.*;
+import org.jetbrains.annotations.Nullable;
 
 import java.io.*;
 import java.lang.reflect.Type;
@@ -663,8 +664,11 @@ public class DataPersistence {
      * The list's element type is recovered from the first chunk's
      * {@code "elementType"} byte tag (defaults to {@code TAG_COMPOUND}).
      *
-     * @return the reassembled list tag (possibly empty); never {@code null}.
+     * @return the reassembled list tag, empty if the folder is missing or an empty list was saved;
+     *         {@code null} if the folder exists but cannot be read completely. Never a partial list:
+     *         callers must not overwrite the save then.
      */
+    @Nullable
     public ListTag readDataCompoundList(Path absolutePath) {
         ListTag dataOut;
 
@@ -672,17 +676,20 @@ public class DataPersistence {
         String fileName = stripSuffix(absolutePath.getFileName().toString(), NBT_EXTENSION);
         Path folderPath = absolutePath.getParent().resolve(fileName);
         Path oldFolderPath = folderPath.resolveSibling(fileName + OLD_SUFFIX);
-        if(!folderExists(folderPath) && folderExists(oldFolderPath)) {
+        if(Files.notExists(folderPath) && !Files.notExists(oldFolderPath)) {
             warn("Save of " + folderPath + " was interrupted; reading " + oldFolderPath);
             folderPath = oldFolderPath;
         }
 
         dataOut = new ListTag();
+        if(Files.notExists(folderPath))
+            return dataOut; // never saved
         // If it's a folder, read all chunk files
-        try {
-            List<Path> chunkFiles = getFiles(folderPath, ".nbt");
-            // Sort files
-            chunkFiles.sort(Comparator.naturalOrder());
+        try (var stream = Files.list(folderPath)) { // not getFiles(): that turns an I/O error into "no files"
+            List<Path> chunkFiles = stream
+                    .filter(path -> path.toString().endsWith(".nbt"))
+                    .sorted()
+                    .collect(Collectors.toList());
             boolean firstChunk = true;
             byte elementType = Tag.TAG_COMPOUND;
             for (Path chunkFile : chunkFiles) {
@@ -695,13 +702,21 @@ public class DataPersistence {
                     }
                 }
                 if (chunkData != null && NbtCompat.contains(chunkData, "data", Tag.TAG_LIST)) {
-                    dataOut.addAll(NbtCompat.getList(chunkData, "data", elementType));
+                    ListTag part = NbtCompat.getList(chunkData, "data", elementType);
+                    // before 1.21.5 a wrong element type silently yields an empty list
+                    if(part.isEmpty() && !((ListTag) chunkData.get("data")).isEmpty()) {
+                        error("Wrong element type in 'data' list of chunk file: " + chunkFile);
+                        return null;
+                    }
+                    dataOut.addAll(part);
                 } else {
                     error("No valid 'data' list found in chunk file: " + chunkFile);
+                    return null;
                 }
             }
         } catch (Exception e) {
-            error("Failed to read data from folder: " + absolutePath, e);
+            error("Failed to read data from folder: " + folderPath, e);
+            return null;
         }
 
         return dataOut;
@@ -776,17 +791,25 @@ public class DataPersistence {
      *
      * @param absolutePath the parent folder containing per-entry sub-folders.
      *
-     * @return the reassembled map (possibly empty); never {@code null}.
+     * @return the reassembled map, empty if the folder is missing; {@code null} if the folder or
+     *         any entry cannot be read completely (see {@link #readDataCompoundList(Path)}).
      */
+    @Nullable
     public Map<String, ListTag> readDataCompoundListMap(Path absolutePath) {
         Map<String, ListTag> dataMap = new HashMap<>();
-        if(!folderExists(absolutePath)) {
+        if(Files.notExists(absolutePath)) {
             error("Folder does not exist: " + absolutePath);
             return dataMap;
         }
 
         // Read each ListTag from a separate file
-        List<Path> folderList = getFoldes(absolutePath);
+        List<Path> folderList;
+        try (var stream = Files.list(absolutePath)) { // not getFoldes(): that turns an I/O error into "no entries"
+            folderList = stream.filter(Files::isDirectory).collect(Collectors.toList());
+        } catch (Exception e) {
+            error("Failed to list folders in directory: " + absolutePath, e);
+            return null;
+        }
         for(Path folder : folderList) {
             String fileName = folder.getFileName().toString();
             if(fileName.endsWith(TEMP_SUFFIX))
@@ -796,11 +819,11 @@ public class DataPersistence {
                 continue; // "<name>" and "<name>.old" are the same entry
             Path absoluteListPath = absolutePath.resolve(fileName);
             ListTag listTag = readDataCompoundList(absoluteListPath);
-            if (listTag != null) {
-                dataMap.put(fileName, listTag);
-            } else {
+            if (listTag == null) {
                 error("No valid ListTag found in folder: " + absoluteListPath);
+                return null;
             }
+            dataMap.put(fileName, listTag);
         }
         return dataMap;
     }
