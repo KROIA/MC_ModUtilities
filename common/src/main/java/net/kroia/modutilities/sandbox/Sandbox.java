@@ -406,6 +406,8 @@ public class Sandbox {
             TestRegistry.register(new net.kroia.modutilities.testing.tests.GuiLocatorTests());
             TestRegistry.register(new net.kroia.modutilities.testing.tests.GuiWidgetTests());
         }
+        if (!inGame || UtilitiesPlatform.isClient()) // gui classes: not on a dedicated server
+            TestRegistry.register(new net.kroia.modutilities.testing.tests.GuiPartsTests());
         TestRegistry.register(new ParserTests());
         TestRegistry.register(new LayeredLookTests());
         TestRegistry.register(new LayeredLookGameTests());
