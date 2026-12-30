@@ -37,6 +37,7 @@ public class GuiPartsTests extends TestSuite {
         addTest("lang_files_have_the_same_keys", this::testLangKeys);
         addTest("settings_search_matches_all_words", this::testMatches);
         addTest("settings_search_hides_and_restores", this::testSettingsSearch);
+        addTest("settings_search_opens_matched_section", this::testSearchOpensSection);
         addTest("textbox_comma_becomes_point", this::testComma);
         addTest("close_key_not_while_typing", this::testCloseKey);
         addTest("inventory_keys_follow_rebinding", this::testReboundKeys);
@@ -123,6 +124,27 @@ public class GuiPartsTests extends TestSuite {
         if (integrations.getHeight() <= integrations.getHeaderHeight() || server.getHeight() != server.getHeaderHeight())
             return fail("heights after restore: " + server.getHeight() + " " + integrations.getHeight());
         return pass("search and collapse");
+    }
+
+    private TestResult testSearchOpensSection() {
+        SettingsList list = new SettingsList();
+        ExpandablePanel category = list.addCategory("Market");
+        FeatureToggleSection section = new FeatureToggleSection("Investment trade");
+        GuiElement content = row(); // no row of its own, found through the section's text
+        section.addChild(content);
+        list.addRow(category, section, () -> "Investment trade lever");
+        new Gui().addElement(list);
+        list.setBounds(0, 0, 300, 200);
+
+        list.setSearch("lever");
+        if (!section.isExpanded() || !section.getChilds().equals(List.of(content)) || section.getHeight() <= section.getHeaderHeight())
+            return fail("a matching section must open and show its content");
+        if (section.isFeatureEnabled())
+            return fail("opening must not switch the feature on");
+        list.setSearch("");
+        if (section.isExpanded() || !section.getChilds().equals(List.of(content)) || section.getHeight() != section.getHeaderHeight())
+            return fail("clearing must close the section again");
+        return pass("matched section opens");
     }
 
     private static Gui typingInto(TextBox box, String clipboard) {

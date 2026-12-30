@@ -133,7 +133,7 @@ public class SettingsList extends GuiElement {
         fill(listView);
         if (search) {
             for (Node node : nodes.values())
-                if (node.visible && !node.children.isEmpty() && node.element instanceof ExpandablePanel panel)
+                if (node.visible && node.element instanceof ExpandablePanel panel)
                     panel.setExpanded(true);
         } else {
             wasExpanded.forEach(ExpandablePanel::setExpanded);
