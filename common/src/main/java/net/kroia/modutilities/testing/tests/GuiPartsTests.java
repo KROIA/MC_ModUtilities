@@ -145,7 +145,7 @@ public class GuiPartsTests extends TestSuite {
             return fail("typed comma: " + decimal.getText());
         TextBox pasted = new TextBox();
         pasted.setMatchRegex(TextBox.createRegex_onlyNumerical(true, true, 10, 2));
-        typingInto(pasted, "-3,25").keyPressed(InputConstants.KEY_V, 0, 0);
+        typingInto(pasted, "-3,25").keyPressed(InputConstants.KEY_V, 'v', 0);
         if (!pasted.getText().equals("-3.25"))
             return fail("pasted comma: " + pasted.getText());
         TextBox free = new TextBox();
@@ -179,7 +179,8 @@ public class GuiPartsTests extends TestSuite {
     private TestResult testReboundKeys() {
         KeyMapping key = new KeyMapping("test.modutilities.rebound", UNUSED_KEY, "key.categories.misc"); // mc<=1.21.8
         //KeyMapping key = new KeyMapping("test.modutilities.rebound", UNUSED_KEY, KeyMapping.Category.MISC); // mc>=1.21.9
-        key.setKey(com.mojang.blaze3d.platform.InputConstants.Type.KEYSYM.getOrCreate(UNUSED_KEY - 1));
+        key.setKey(com.mojang.blaze3d.platform.InputConstants.Type.KEYSYM.getOrCreate(UNUSED_KEY - 1)); // mc<=26.2
+        //key.setKey(com.mojang.blaze3d.platform.InputConstants.Type.KEYBOARD.getOrCreate(UNUSED_KEY - 1)); // mc>=26.3
         if (!ContainerView.isActiveAndMatches(key, UNUSED_KEY - 1, 0) || ContainerView.isActiveAndMatches(key, UNUSED_KEY, 0))
             return fail("only the rebound key must match");
         key.setKey(com.mojang.blaze3d.platform.InputConstants.Type.MOUSE.getOrCreate(InputConstants.MOUSE_BUTTON_RIGHT));
