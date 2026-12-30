@@ -5,7 +5,9 @@ import net.kroia.modutilities.ItemUtilities;
 import net.kroia.modutilities.gui.elements.TextBox;
 import net.kroia.modutilities.layered.ItemLayer;
 import net.kroia.modutilities.layered.LayeredLook;
+import net.kroia.modutilities.layered.client.LayeredLookEditor;
 import net.kroia.modutilities.layered.client.LayeredLookEditorScreen;
+import net.kroia.modutilities.gui.elements.Frame;
 import net.kroia.modutilities.gui.client.GuiScreen;
 import net.kroia.modutilities.gui.elements.CheckBox;
 import net.kroia.modutilities.gui.elements.DropDownMenu;
@@ -54,6 +56,7 @@ public class GuiWidgetTests extends TestSuite {
         addTest("stack_serialization_uses_the_threads_registry", this::testStackSerializationRegistry);
         addTest("textbox_selection_survives_refresh_and_is_typed_over", this::testTextBoxSelection);
         addTest("layered_editor_ok_returns_edit_cancel_discards", this::testIconEditorOkCancel);
+        addTest("layered_editor_ok_cancel_on_every_tab", this::testIconEditorButtonsOnEveryTab);
     }
 
     /** MU-209: an enchanted book built from the integrated server's registry must still name its enchantment. */
@@ -127,6 +130,57 @@ public class GuiWidgetTests extends TestSuite {
         }
         return assertEquals("OK hands over the edit: first layer removed, card colour kept",
                 new LayeredLook(List.of(second), 0xFF336699), result.get());
+    }
+
+    /**
+     * With an extra tab OK/Cancel stay visible on both tabs, inside the window and below the caller's content.
+     * A tab with its own finishing button keeps them on the layer tab and gets the full height.
+     */
+    private TestResult testIconEditorButtonsOnEveryTab() {
+        TextBoxScreen parent = new TextBoxScreen();
+        for (int variant = 0; variant < 4; variant++) {
+            boolean card = variant % 2 == 1, ownFinish = variant >= 2;
+            String at = ", card=" + card + ", ownFinish=" + ownFinish;
+            Frame content = new Frame();
+            LayeredLookEditorScreen editor = Gui.onClient(() -> new LayeredLookEditorScreen(
+                    parent, Items.STICK, LayeredLook.EMPTY, List.of(), new LayeredLookEditor.ExtraTab("Extra", content, ownFinish),
+                    card, look -> {}));
+            Gui.open(editor);
+            GuiNode root = Gui.find(n -> n.handle() instanceof LayeredLookEditor, "look editor");
+            if (root.y() < 0 || root.y() + root.height() > Gui.onClient(() -> editor.height))
+                return fail("editor does not fit the window" + at);
+            for (String tab : new String[]{"Icon", "Extra"}) {
+                String title = "Icon".equals(tab)
+                        ? Component.translatable("gui.modutilities.layered.tab_layers").getString() : tab;
+                clickOn(editor, Gui.find(n -> "Label".equals(n.type()) && title.equals(n.text()), tab + " tab title"));
+                if (ownFinish && "Extra".equals(tab)) {
+                    GuiNode area = Gui.find(n -> n.handle() == content, "extra tab content");
+                    if (area.y() + area.height() != root.y() + root.height()) return fail("content must get the full height" + at);
+                }
+                for (String button : new String[]{"ok", "cancel"}) {
+                    String label = Component.translatable("gui.modutilities." + button).getString();
+                    if (ownFinish && "Extra".equals(tab)) {
+                        if (!Gui.findAll(n -> n.visible() && "Button".equals(n.type()) && label.equals(n.text())).isEmpty())
+                            return fail(button + " must stay on the layer tab" + at);
+                        continue;
+                    }
+                    GuiNode node = Gui.find(n -> n.visible() && "Button".equals(n.type()) && label.equals(n.text()),
+                            button + " button on tab " + tab);
+                    if (node.y() < root.y() || node.y() + node.height() > root.y() + root.height())
+                        return fail(button + " outside the editor on tab " + tab + at);
+                    if ("Extra".equals(tab)) {
+                        GuiNode area = Gui.find(n -> n.handle() == content, "extra tab content");
+                        if (area.y() + area.height() > node.y()) return fail(button + " covers the tab content" + at);
+                    }
+                }
+            }
+            if (ownFinish) clickOn(editor, Gui.find(n -> "Label".equals(n.type())
+                    && Component.translatable("gui.modutilities.layered.tab_layers").getString().equals(n.text()), "layer tab title"));
+            String cancel = Component.translatable("gui.modutilities.cancel").getString();
+            clickOn(editor, Gui.find(n -> "Button".equals(n.type()) && cancel.equals(n.text()), "cancel button"));
+            if (Gui.screen() != parent) return fail("Cancel must return to the opener" + at);
+        }
+        return pass("OK/Cancel placement");
     }
 
     @Override
