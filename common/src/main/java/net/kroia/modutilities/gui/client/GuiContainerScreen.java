@@ -41,7 +41,8 @@ public abstract class GuiContainerScreen<T extends AbstractContainerMenu> extend
     protected final Gui gui;
     protected final Screen parent;
     private final ClientGraphics clientGraphics;
-    protected boolean debugKeysEnabled = true;
+    /** F3 to F6 are developer keys: off unless the mod was built with the dev features. */
+    protected boolean debugKeysEnabled = net.kroia.modutilities.ModUtilitiesMod.ENABLE_DEV_FEATURES;
     protected boolean enableGizmos = false;
     protected boolean enableBackground = true;
     protected boolean enableForeground = true;
