@@ -11,6 +11,7 @@ import net.kroia.testkit.TestResult;
 import net.kroia.testkit.TestSuite;
 import net.kroia.testkit.gui.Gui;
 import net.kroia.testkit.gui.GuiNode;
+import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 
 import java.util.concurrent.atomic.AtomicInteger;
@@ -30,6 +31,7 @@ public class GuiLocatorTests extends TestSuite {
 
     @Override
     public void registerTests() {
+        addTest("off_thread_screen_keeps_render_thread_font", this::testFallbackFont); // keep first
         addTest("locator_find_and_click_button", this::testFindAndClickButton);
         addTest("locator_list_row_scrolled_out_hidden", this::testListRowScrolledOutHidden);
     }
@@ -37,6 +39,17 @@ public class GuiLocatorTests extends TestSuite {
     @Override
     public void teardown() {
         Gui.close();
+    }
+
+    /** A screen built on the test thread must not leave the render thread with headless text widths. */
+    private TestResult testFallbackFont() {
+        new LocatorScreen();
+        return Gui.onClient(() -> {
+            new LocatorScreen();
+            // "minutes": headless estimate 42, default font 36
+            return assertEquals("detached text width", Minecraft.getInstance().font.width("minutes"),
+                    new Label("").getTextWidth("minutes"));
+        });
     }
 
     private TestResult testFindAndClickButton() {
