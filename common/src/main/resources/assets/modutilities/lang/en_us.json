@@ -37,5 +37,14 @@
   "gui.modutilities.layered.rot_reset": "Reset",
   "gui.modutilities.layered.rot_reset.tooltip": "Reset the rotation (front-facing flat look).",
   "gui.modutilities.layered.card_tint": "Card colour",
-  "gui.modutilities.layered.card_tint.tooltip": "Colour of the card behind the layers."
+  "gui.modutilities.layered.card_tint.tooltip": "Colour of the card behind the layers.",
+  "gui.modutilities.save": "Save",
+  "gui.modutilities.close": "Close",
+  "gui.modutilities.discard": "Discard",
+  "gui.modutilities.unsaved_changes.title": "Unsaved changes",
+  "gui.modutilities.unsaved_changes.message": "You have unsaved changes.",
+  "gui.modutilities.settings.none_found": "No settings found",
+  "gui.modutilities.gui_scale": "GUI scale: %s",
+  "gui.modutilities.gui_scale.auto": "Auto (%s)",
+  "gui.modutilities.gui_scale.minecraft": "Minecraft (%s)"
 }
