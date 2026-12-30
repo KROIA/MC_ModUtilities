@@ -43,6 +43,7 @@
   "gui.modutilities.gui_scale.minecraft": "Minecraft (%s)",
   "gui.modutilities.item_selection.title": "物品选择界面",
   "gui.modutilities.search": "搜索",
+  "gui.modutilities.search_item": "搜索物品",
   "gui.modutilities.items": "物品",
   "block.modutilities.display_demo_block": "显示演示方块",
   "block.modutilities.display_demo_perf_block": "显示演示方块（性能）",

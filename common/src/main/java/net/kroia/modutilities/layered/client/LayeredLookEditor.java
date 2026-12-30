@@ -53,6 +53,11 @@ public class LayeredLookEditor extends GuiElement {
             0xFFFFFFFF, 0xFFD0D0D0, 0xFF808080, 0xFF303030, 0xFFE03030, 0xFFE07020, 0xFFE0D020, 0xFF80D020,
             0xFF20A020, 0xFF20C0A0, 0xFF20A0E0, 0xFF2040E0, 0xFF8020E0, 0xFFE020C0, 0xFFE08090, 0xFF804020};
 
+    /** @return a copy of the 16 colours of the tint swatches (ARGB) */
+    public static int[] palette() {
+        return PALETTE.clone();
+    }
+
     private final Item baseItem;
     private final List<Symbol> symbols;
     private final List<ItemLayer> layers = new ArrayList<>();
