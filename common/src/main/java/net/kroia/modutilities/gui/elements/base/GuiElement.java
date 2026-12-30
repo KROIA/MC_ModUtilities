@@ -84,15 +84,16 @@ public abstract class GuiElement {
         public int textColor = DEFAULT_TEXT_COLOR;
         public int backgroundColor = DEFAULT_TOOLTIP_BACKGROUND_COLOR;
         public int backgroundPadding = DEFAULT_TOOLTIP_BACKGROUND_PADDING;
-        public float fontScale = 1.0f;
+        public float fontScale = 0.8f;
         public Alignment mousePositionAlignment = Alignment.TOP_LEFT;
         /**
          * When {@code true}, the horizontal side of {@link #mousePositionAlignment}
          * follows the mouse: in the left half of the screen the tooltip opens to the
          * right of the cursor, in the right half to the left. The vertical part of
-         * {@link #mousePositionAlignment} is kept. Default {@code false}.
+         * {@link #mousePositionAlignment} is kept. Default {@code true};
+         * {@link GuiElement#setHoverTooltipMousePositionAlignment} turns it off.
          */
-        public boolean autoSide = false;
+        public boolean autoSide = true;
         /**
          * When {@code > 0}, the tooltip text is word-wrapped so its width (after
          * {@link #fontScale}) is at most this fraction of the screen width. Existing
@@ -322,6 +323,12 @@ public abstract class GuiElement {
     public boolean isInteractive()
     {
         return isInteractive;
+    }
+
+    /** @return whether the dimming overlay of a disabled element is drawn over this one */
+    public boolean isDrawnDisabled()
+    {
+        return !isInteractive;
     }
 
     /**
@@ -577,6 +584,7 @@ public abstract class GuiElement {
     }
     public void setHoverTooltipMousePositionAlignment(Alignment alignment) {
         hoverTooltipData.mousePositionAlignment = alignment;
+        hoverTooltipData.autoSide = false; // the caller picked the side
     }
     public Alignment getHoverTooltipMousePositionAlignment() {
         return hoverTooltipData.mousePositionAlignment;
@@ -763,7 +771,7 @@ public abstract class GuiElement {
                 continue;
             child.renderInternal();
         }
-        if(!isInteractive)
+        if(isDrawnDisabled())
             drawRect(0, 0, getWidth(), getHeight(), DEFAULT_NON_INTERACTIVE_OVERLAY_COLOR);
         graphics.popPose();
 

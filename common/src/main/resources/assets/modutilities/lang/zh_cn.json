@@ -31,5 +31,21 @@
   "gui.modutilities.layered.rot_reset": "重置",
   "gui.modutilities.layered.rot_reset.tooltip": "重置旋转(正面平面视角)。",
   "gui.modutilities.layered.card_tint": "卡片颜色",
-  "gui.modutilities.layered.card_tint.tooltip": "图层后方卡片的颜色。"
+  "gui.modutilities.layered.card_tint.tooltip": "图层后方卡片的颜色。",
+  "gui.modutilities.save": "保存",
+  "gui.modutilities.close": "关闭",
+  "gui.modutilities.discard": "放弃",
+  "gui.modutilities.unsaved_changes.title": "未保存的更改",
+  "gui.modutilities.unsaved_changes.message": "有未保存的更改。",
+  "gui.modutilities.settings.none_found": "未找到设置",
+  "gui.modutilities.gui_scale": "界面缩放：%s",
+  "gui.modutilities.gui_scale.auto": "自动 (%s)",
+  "gui.modutilities.gui_scale.minecraft": "Minecraft (%s)",
+  "gui.modutilities.item_selection.title": "物品选择界面",
+  "gui.modutilities.search": "搜索",
+  "gui.modutilities.search_item": "搜索物品",
+  "gui.modutilities.items": "物品",
+  "block.modutilities.display_demo_block": "显示演示方块",
+  "block.modutilities.display_demo_perf_block": "显示演示方块（性能）",
+  "block.modutilities.display_demo_panel_block": "显示面板（演示）"
 }
