@@ -19,6 +19,7 @@ public class ItemSelectionScreen extends GuiScreen {
 
     private static final int menuWidth = 200;
     private final Button backButton;
+    private final Screen parentScreen;
     private final ItemSelectionView itemSelectionView;
 
 
@@ -28,6 +29,7 @@ public class ItemSelectionScreen extends GuiScreen {
     }
     public ItemSelectionScreen(Screen parentScreen, List<ItemStack> allowedItemsIDs, Consumer<ItemStack> onItemSelected) {
         super(TITLE);
+        this.parentScreen = parentScreen;
 
         itemSelectionView = new ItemSelectionView(allowedItemsIDs, (s) -> {
             onItemSelected.accept(s);
@@ -46,6 +48,11 @@ public class ItemSelectionScreen extends GuiScreen {
         int width = getWidth();
         itemSelectionView.setBounds((width - menuWidth) / 2, 10, menuWidth, getHeight()-40);
         backButton.setBounds((width - menuWidth) / 2, getHeight() - 30, menuWidth, 20);
+    }
+    /** Esc and the close key do what Cancel does. */
+    @Override
+    public void onClose() {
+        net.kroia.modutilities.gui.client.ClientCompat.setScreen(parentScreen);
     }
     public void sortItems() {
         itemSelectionView.sortItems();
