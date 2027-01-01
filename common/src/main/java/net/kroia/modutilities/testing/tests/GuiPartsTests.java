@@ -1,5 +1,6 @@
 package net.kroia.modutilities.testing.tests;
 
+import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.kroia.modutilities.gui.Gui;
 import net.kroia.modutilities.gui.GuiColors;
@@ -59,13 +60,20 @@ public class GuiPartsTests extends TestSuite {
                 extra.removeAll(english);
                 return fail(lang + " missing " + missing + ", extra " + extra);
             }
+            if (lang.startsWith("de_") && langJson(lang).toString().contains("\u00DF")) {
+                return fail(lang + " has a sharp s, German texts are written with ss");
+            }
         }
         return pass("lang keys");
     }
 
     private static Set<String> langKeys(String lang) {
+        return langJson(lang).keySet();
+    }
+
+    private static JsonObject langJson(String lang) {
         var stream = Objects.requireNonNull(GuiPartsTests.class.getResourceAsStream("/assets/modutilities/lang/" + lang + ".json"), lang);
-        return JsonParser.parseReader(new InputStreamReader(stream, StandardCharsets.UTF_8)).getAsJsonObject().keySet();
+        return JsonParser.parseReader(new InputStreamReader(stream, StandardCharsets.UTF_8)).getAsJsonObject();
     }
 
     private TestResult testMatches() {
